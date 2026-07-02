@@ -1,0 +1,639 @@
+<div class="calendar-hub page-offset" [style.--mouse-x]="mouseX" [style.--mouse-y]="mouseY">
+  <div class="calendar-content">
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         Page header
+    ══════════════════════════════════════════════════════════════════════ -->
+    <div class="page-header">
+      <div class="page-title">
+        <fa-icon [icon]="['fas', 'calendar-days']" class="title-icon"></fa-icon>
+        <h1>Calendrier</h1>
+        <app-page-help [pageTitle]="'Guide — Calendrier'" [sections]="helpSections"></app-page-help>
+        <div class="connection-badge" *ngIf="status.connected">
+          <span class="badge-dot"></span>
+          <span class="badge-text">{{ status.accountName }}</span>
+          <button class="disconnect-btn" (click)="disconnectCalendar()" title="Déconnecter">
+            <fa-icon [icon]="['fas', 'link-slash']"></fa-icon>
+          </button>
+        </div>
+      </div>
+      <div class="header-actions" *ngIf="status.connected">
+        <button class="btn-icon" (click)="syncCalendar()" title="Synchroniser">
+          <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+        </button>
+        <button class="btn-primary" (click)="openCreateModal()">
+          <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+          Nouvel événement
+        </button>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         Tabs (only when connected)
+    ══════════════════════════════════════════════════════════════════════ -->
+    <nav class="page-tabs" *ngIf="status.connected">
+      <button class="tab-btn" [class.active]="activeTab === 'dashboard'" (click)="setTab('dashboard')">
+        <fa-icon [icon]="['fas', 'robot']"></fa-icon> Dashboard IA
+      </button>
+      <button class="tab-btn" [class.active]="activeTab === 'calendar'" (click)="setTab('calendar')">
+        <fa-icon [icon]="['fas', 'calendar-days']"></fa-icon> Calendrier
+      </button>
+      <button class="tab-btn" [class.active]="activeTab === 'events'" (click)="setTab('events')">
+        <fa-icon [icon]="['fas', 'list']"></fa-icon> Événements
+      </button>
+    </nav>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         Main content
+    ══════════════════════════════════════════════════════════════════════ -->
+    <main class="calendar-main" *ngIf="status.connected; else connectPrompt">
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           DASHBOARD TAB
+      ═══════════════════════════════════════════════════════════════════ -->
+      <section class="dashboard-section" *ngIf="activeTab === 'dashboard'">
+        <div class="dashboard-scroll">
+          <div class="dashboard-content">
+
+            <!-- Calendar command prompt -->
+            <div class="calendar-command-card">
+              <div class="calendar-command-glow"></div>
+              <div class="calendar-command-header">
+                <div class="calendar-command-icon-wrap">
+                  <div class="calendar-command-orbit"></div>
+                  <div class="calendar-command-icon">
+                    <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+                  </div>
+                </div>
+                <div>
+                  <span class="calendar-command-kicker">Assistant agenda</span>
+                  <h2>Interrogez votre calendrier</h2>
+                  <p>Disponibilités, conflits, préparation de réunion, semaine à venir : Hermes inspecte votre agenda connecté.</p>
+                </div>
+              </div>
+
+              <div class="calendar-command-suggestions">
+                <button type="button" (click)="aiChatInput = 'Quand suis-je disponible cette semaine pour un rendez-vous de 45 minutes ?'">
+                  Trouver un créneau
+                </button>
+                <button type="button" (click)="aiChatInput = 'Quels sont les événements importants ou risqués dans les prochains jours ?'">
+                  Points d'attention
+                </button>
+                <button type="button" (click)="aiChatInput = 'Prépare-moi pour ma prochaine réunion avec les objectifs et les actions à prévoir.'">
+                  Préparer la prochaine réunion
+                </button>
+              </div>
+
+              <div class="calendar-command-input">
+                <fa-icon [icon]="['fas', 'calendar-check']"></fa-icon>
+                <input
+                  type="text"
+                  placeholder="Ex: Est-ce que j'ai un conflit demain après-midi ?"
+                  [(ngModel)]="aiChatInput"
+                  (keyup.enter)="sendAiChat()"
+                />
+                <button class="btn-primary" (click)="sendAiChat()" [disabled]="isAiLoading || !aiChatInput.trim()">
+                  <fa-icon [icon]="['fas', isAiLoading ? 'circle-notch' : 'paper-plane']" [animation]="isAiLoading ? 'spin' : undefined"></fa-icon>
+                  <span>{{ isAiLoading ? 'Analyse…' : 'Envoyer' }}</span>
+                </button>
+              </div>
+
+              <div class="calendar-command-response" *ngIf="aiChatResponse || aiChatContract || isAiLoading">
+                <div class="ai-chat-loading" *ngIf="isAiLoading && !aiChatResponse">
+                  <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                  <span>Hermes consulte l'agenda…</span>
+                </div>
+                <div class="ai-chat-response markdown-content" *ngIf="aiChatResponse" [innerHTML]="renderMarkdown(aiChatResponse)"></div>
+                <div class="ai-chat-contract" *ngIf="aiChatContract as contract">
+                  <span class="ai-chat-contract__pill" [ngClass]="getCalendarContractTone(contract.task_status)">
+                    {{ getCalendarContractStatusLabel(contract.task_status) }}
+                  </span>
+                  <span class="ai-chat-contract__text" *ngIf="contract.summary">{{ contract.summary }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- AI Daily Agenda -->
+            <div class="dash-card">
+              <div class="dash-card-header">
+                <div class="dash-card-title">
+                  <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+                  <span>Résumé IA du jour</span>
+                </div>
+                <button class="dash-icon-btn" (click)="loadAgenda(true)" [disabled]="isLoadingAgenda" title="Régénérer">
+                  <fa-icon [icon]="['fas', 'arrows-rotate']" [animation]="isLoadingAgenda ? 'spin' : undefined"></fa-icon>
+                </button>
+              </div>
+
+              <div class="dash-loading" *ngIf="isLoadingAgenda && !agenda">
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                <span>Analyse en cours…</span>
+              </div>
+
+              <div *ngIf="agenda">
+                <div class="agenda-stats">
+                  <div class="stat-pill">
+                    <fa-icon [icon]="['fas', 'calendar-day']"></fa-icon>
+                    <span>{{ agenda.eventsToday }} aujourd'hui</span>
+                  </div>
+                  <div class="stat-pill">
+                    <fa-icon [icon]="['fas', 'calendar-week']"></fa-icon>
+                    <span>{{ agenda.eventsThisWeek }} cette semaine</span>
+                  </div>
+                </div>
+
+                <div class="next-event" *ngIf="agenda.nextEvent">
+                  <div class="next-event-label">Prochain événement</div>
+                  <div class="next-event-card" (click)="openEvent(agenda.nextEvent!)">
+                    <div class="next-event-time">{{ formatTime(agenda.nextEvent) }}</div>
+                    <div class="next-event-title">{{ agenda.nextEvent.title }}</div>
+                    <div class="next-event-meta" *ngIf="agenda.nextEvent.location">
+                      <fa-icon [icon]="['fas', 'location-dot']"></fa-icon>
+                      {{ agenda.nextEvent.location }}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="agenda-digest" *ngIf="agendaDigestView as digest">
+                  <div class="agenda-digest__summary" *ngIf="digest.summary && !(digest.priorities.urgent.length || digest.priorities.important.length || digest.recommendedActions.length)">
+                    {{ digest.summary }}
+                  </div>
+
+                  <div class="agenda-digest__grid" *ngIf="digest.priorities.urgent.length || digest.priorities.important.length || digest.recommendedActions.length">
+                    <div class="agenda-col urgent" *ngIf="digest.priorities.urgent.length">
+                      <div class="agenda-col__header">
+                        <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+                        <span>Urgent</span>
+                        <span class="agenda-col__count">{{ digest.priorities.urgent.length }}</span>
+                      </div>
+                      <div class="agenda-col__items">
+                        <div class="agenda-item" *ngFor="let item of digest.priorities.urgent; trackBy: trackByDigestItem">
+                          <span class="agenda-item__title">{{ item.title }}</span>
+                          <span class="agenda-item__meta" *ngIf="item.due">{{ item.due }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="agenda-col important" *ngIf="digest.priorities.important.length">
+                      <div class="agenda-col__header">
+                        <fa-icon [icon]="['fas', 'flag']"></fa-icon>
+                        <span>Important</span>
+                        <span class="agenda-col__count">{{ digest.priorities.important.length }}</span>
+                      </div>
+                      <div class="agenda-col__items">
+                        <div class="agenda-item" *ngFor="let item of digest.priorities.important; trackBy: trackByDigestItem">
+                          <span class="agenda-item__title">{{ item.title }}</span>
+                          <span class="agenda-item__meta" *ngIf="item.due">{{ item.due }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="agenda-col actions" *ngIf="digest.recommendedActions.length">
+                      <div class="agenda-col__header">
+                        <fa-icon [icon]="['fas', 'bolt']"></fa-icon>
+                        <span>Actions</span>
+                        <span class="agenda-col__count">{{ digest.recommendedActions.length }}</span>
+                      </div>
+                      <div class="agenda-col__items">
+                        <div class="agenda-item agenda-item--action" *ngFor="let action of digest.recommendedActions; trackBy: trackByDigestAction">
+                          <div class="agenda-item__body">
+                            <span class="agenda-item__title">{{ action.action }}</span>
+                            <span class="agenda-item__meta" *ngIf="action.due">{{ action.due }}</span>
+                          </div>
+                          <button
+                            *ngIf="canCreateTaskFromAgenda()"
+                            class="agenda-action-btn"
+                            [class.saved]="getAgendaActionState(action) === 'saved'"
+                            [disabled]="getAgendaActionState(action) === 'saving'"
+                            (click)="createTaskFromAgendaAction(action)"
+                            [title]="getAgendaActionState(action) === 'saved' ? 'Pré-rempli dans Scheduler' : 'Configurer en tâche Scheduler'">
+                            <fa-icon [icon]="['fas', getAgendaActionState(action) === 'saved' ? 'check' : 'plus']"></fa-icon>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ai-contract" *ngIf="agendaContract as contract">
+                  <div class="ai-contract-header">
+                    <span class="ai-contract-pill" [ngClass]="getCalendarContractTone(contract.task_status)">
+                      {{ getCalendarContractStatusLabel(contract.task_status) }}
+                    </span>
+                  </div>
+
+                  <div class="ai-contract-summary" *ngIf="contract.summary">
+                    {{ contract.summary }}
+                  </div>
+
+                  <div class="ai-contract-errors" *ngIf="hasMeaningfulContractItems(contract.risks_or_limits)">
+                    <ng-container *ngIf="getMeaningfulContractItems(contract.risks_or_limits) as risks">
+                    <div class="ai-contract-error" *ngFor="let item of risks">{{ item }}</div>
+                    </ng-container>
+                  </div>
+
+                  <div class="ai-contract-grid" *ngIf="hasMeaningfulContractItems(contract.outputs) || hasMeaningfulContractItems(contract.evidence)">
+                    <div class="ai-contract-panel" *ngIf="hasMeaningfulContractItems(contract.outputs)">
+                      <ng-container *ngIf="getMeaningfulContractItems(contract.outputs) as outputs">
+                      <div class="ai-contract-panel-label">Résultats</div>
+                      <ul>
+                        <li *ngFor="let item of outputs">{{ item }}</li>
+                      </ul>
+                      </ng-container>
+                    </div>
+                    <div class="ai-contract-panel" *ngIf="hasMeaningfulContractItems(contract.evidence)">
+                      <ng-container *ngIf="getMeaningfulContractItems(contract.evidence) as evidence">
+                      <div class="ai-contract-panel-label">Preuves</div>
+                      <ul>
+                        <li *ngFor="let item of evidence">{{ item }}</li>
+                      </ul>
+                      </ng-container>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="highlight-list" *ngIf="agenda.highlights.length">
+                  <div class="highlight-label">Événements du jour</div>
+                  <div class="highlight-item" *ngFor="let h of agenda.highlights">
+                    <span class="highlight-dot"></span>
+                    <span>{{ h }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dash-empty" *ngIf="!agenda && !isLoadingAgenda">
+                <fa-icon [icon]="['fas', 'calendar-xmark']"></fa-icon>
+                <p>Aucun résumé disponible</p>
+                <button class="btn-secondary" (click)="loadAgenda()">Générer</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           CALENDAR TAB (monthly grid)
+      ═══════════════════════════════════════════════════════════════════ -->
+      <section class="calendar-section" *ngIf="activeTab === 'calendar'">
+        <div class="cal-nav">
+          <button class="btn-icon" (click)="prevMonth()">
+            <fa-icon [icon]="['fas', 'chevron-left']"></fa-icon>
+          </button>
+          <span class="cal-nav-label">{{ gridMonthLabel }}</span>
+          <button class="btn-icon" (click)="nextMonth()">
+            <fa-icon [icon]="['fas', 'chevron-right']"></fa-icon>
+          </button>
+          <button class="btn-secondary today-btn" (click)="goToToday()">Aujourd'hui</button>
+        </div>
+
+        <div class="cal-loading" *ngIf="isLoadingEvents">
+          <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+        </div>
+
+        <div class="cal-grid" *ngIf="!isLoadingEvents">
+          <!-- Weekday headers -->
+          <div class="cal-weekday" *ngFor="let wd of WEEKDAYS">{{ wd }}</div>
+
+          <!-- Day cells -->
+          <div
+            class="cal-day"
+            *ngFor="let day of gridDays; trackBy: trackByDay"
+            [class.other-month]="!day.isCurrentMonth"
+            [class.today]="day.isToday"
+            [class.has-events]="day.events.length > 0"
+          >
+            <div class="cal-day-number">{{ day.date.getDate() }}</div>
+            <div class="cal-events">
+              <div
+                class="cal-event-chip"
+                *ngFor="let ev of day.events.slice(0, 3); trackBy: trackByEventId"
+                (click)="openEvent(ev)"
+                [title]="ev.title"
+              >
+                {{ ev.allDay ? ev.title : (formatTime(ev) + ' ' + ev.title) }}
+              </div>
+              <div class="cal-event-more" *ngIf="day.events.length > 3">
+                +{{ day.events.length - 3 }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           EVENTS LIST TAB
+      ═══════════════════════════════════════════════════════════════════ -->
+      <section class="events-section" *ngIf="activeTab === 'events'">
+        <div class="events-filters">
+          <button class="filter-btn" [class.active]="eventsFilter === 'today'" (click)="eventsFilter = 'today'; loadFilteredEvents()">Aujourd'hui</button>
+          <button class="filter-btn" [class.active]="eventsFilter === 'week'"  (click)="eventsFilter = 'week';  loadFilteredEvents()">Cette semaine</button>
+          <button class="filter-btn" [class.active]="eventsFilter === 'month'" (click)="eventsFilter = 'month'; loadFilteredEvents()">Ce mois</button>
+        </div>
+
+        <div class="events-loading" *ngIf="isLoadingEvents">
+          <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+          <span>Chargement…</span>
+        </div>
+
+        <div class="events-list" *ngIf="!isLoadingEvents">
+          <div class="events-empty" *ngIf="filteredEvents.length === 0">
+            <fa-icon [icon]="['fas', 'calendar-xmark']"></fa-icon>
+            <p>Aucun événement pour cette période</p>
+          </div>
+
+          <div
+            class="event-item"
+            *ngFor="let ev of filteredEvents; trackBy: trackByEventId"
+            (click)="openEvent(ev)"
+          >
+            <div class="event-item-time">
+              <span class="event-date">{{ formatDate(ev.start) }}</span>
+              <span class="event-time">{{ formatTime(ev) }}</span>
+            </div>
+            <div class="event-item-body">
+              <div class="event-item-title">{{ ev.title }}</div>
+              <div class="event-item-meta">
+                <span *ngIf="ev.location">
+                  <fa-icon [icon]="['fas', 'location-dot']"></fa-icon>
+                  {{ ev.location }}
+                </span>
+                <span *ngIf="ev.attendees?.length">
+                  <fa-icon [icon]="['fas', 'users']"></fa-icon>
+                  {{ ev.attendees!.length }} participant{{ ev.attendees!.length > 1 ? 's' : '' }}
+                </span>
+                <span class="recurring-badge" *ngIf="ev.recurring">
+                  <fa-icon [icon]="['fas', 'repeat']"></fa-icon> Récurrent
+                </span>
+              </div>
+            </div>
+            <fa-icon [icon]="['fas', 'chevron-right']" class="event-item-arrow"></fa-icon>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         Connect prompt (not connected)
+    ══════════════════════════════════════════════════════════════════════ -->
+    <ng-template #connectPrompt>
+      <div class="connect-prompt">
+        <div class="connect-card">
+          <fa-icon [icon]="['fas', 'calendar-days']" class="connect-icon"></fa-icon>
+          <h2>Connectez votre calendrier</h2>
+          <p *ngIf="connectSchema">{{ connectSchema.providerLabel }} — {{ connectSchema.description || 'Renseignez les champs pour connecter votre agenda.' }}</p>
+          <p *ngIf="!connectSchema && !isLoadingConnectSchema">Impossible de charger le schéma de connexion.</p>
+
+          <!-- Credentials form -->
+          <div class="connect-form" *ngIf="connectSchema; else loadingConnectSchemaTpl">
+            <ng-container *ngFor="let field of requiredConnectFields; trackBy: trackByConnectField">
+              <label class="form-checkbox" *ngIf="field.inputType === 'checkbox'">
+                <input
+                  type="checkbox"
+                  [checked]="getFieldBooleanValue(field.name)"
+                  (ngModelChange)="setFieldBooleanValue(field.name, $event)"
+                  [ngModel]="getFieldBooleanValue(field.name)"
+                />
+                {{ field.label }} <span *ngIf="field.required">*</span>
+              </label>
+
+              <div class="form-field" *ngIf="field.inputType !== 'checkbox'">
+                <label>{{ field.label }} <span *ngIf="field.required">*</span></label>
+
+                <textarea
+                  *ngIf="field.inputType === 'textarea'"
+                  class="form-input form-textarea"
+                  rows="4"
+                  [placeholder]="field.placeholder || ''"
+                  [readonly]="field.readonly || false"
+                  [ngModel]="getFieldTextValue(field.name)"
+                  (ngModelChange)="setFieldTextValue(field.name, $event)"
+                ></textarea>
+
+                <input
+                  *ngIf="field.inputType !== 'textarea'"
+                  class="form-input"
+                  [type]="field.inputType === 'password' ? 'password' : (field.inputType === 'email' ? 'email' : (field.inputType === 'url' ? 'url' : (field.inputType === 'number' ? 'number' : 'text')))"
+                  [placeholder]="field.placeholder || ''"
+                  [readonly]="field.readonly || false"
+                  [ngModel]="getFieldTextValue(field.name)"
+                  (ngModelChange)="setFieldTextValue(field.name, $event)"
+                />
+
+                <small class="form-help" *ngIf="field.helpText">{{ field.helpText }}</small>
+              </div>
+            </ng-container>
+
+            <details class="optional-fields" *ngIf="hasOptionalConnectFields">
+              <summary>Options avancées (optionnel)</summary>
+              <div class="optional-fields-content">
+                <ng-container *ngFor="let field of optionalConnectFields; trackBy: trackByConnectField">
+                  <label class="form-checkbox" *ngIf="field.inputType === 'checkbox'">
+                    <input
+                      type="checkbox"
+                      [checked]="getFieldBooleanValue(field.name)"
+                      (ngModelChange)="setFieldBooleanValue(field.name, $event)"
+                      [ngModel]="getFieldBooleanValue(field.name)"
+                    />
+                    {{ field.label }}
+                  </label>
+
+                  <div class="form-field" *ngIf="field.inputType !== 'checkbox'">
+                    <label>{{ field.label }}</label>
+
+                    <textarea
+                      *ngIf="field.inputType === 'textarea'"
+                      class="form-input form-textarea"
+                      rows="4"
+                      [placeholder]="field.placeholder || ''"
+                      [readonly]="field.readonly || false"
+                      [ngModel]="getFieldTextValue(field.name)"
+                      (ngModelChange)="setFieldTextValue(field.name, $event)"
+                    ></textarea>
+
+                    <input
+                      *ngIf="field.inputType !== 'textarea'"
+                      class="form-input"
+                      [type]="field.inputType === 'password' ? 'password' : (field.inputType === 'email' ? 'email' : (field.inputType === 'url' ? 'url' : (field.inputType === 'number' ? 'number' : 'text')))"
+                      [placeholder]="field.placeholder || ''"
+                      [readonly]="field.readonly || false"
+                      [ngModel]="getFieldTextValue(field.name)"
+                      (ngModelChange)="setFieldTextValue(field.name, $event)"
+                    />
+
+                    <small class="form-help" *ngIf="field.helpText">{{ field.helpText }}</small>
+                  </div>
+                </ng-container>
+              </div>
+            </details>
+
+            <div class="connect-error" *ngIf="connectError">
+              <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+              {{ connectError }}
+            </div>
+
+            <ng-container *ngIf="connectSchema.actions?.length; else manualConnectButtonTpl">
+              <button
+                class="btn-primary connect-btn"
+                *ngFor="let action of connectSchema.actions"
+                (click)="startConnectionAction(action)"
+                [disabled]="isConnecting || !canSubmitConnection"
+              >
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin" *ngIf="isConnecting"></fa-icon>
+                <fa-icon [icon]="['fas', 'plug']" *ngIf="!isConnecting"></fa-icon>
+                {{ isConnecting ? 'Connexion…' : action.label }}
+              </button>
+              <small class="form-help" *ngFor="let action of connectSchema.actions">
+                {{ action.description }}
+              </small>
+            </ng-container>
+
+            <ng-template #manualConnectButtonTpl>
+              <button class="btn-primary connect-btn" (click)="connectCalendar()" [disabled]="isConnecting || !canSubmitConnection">
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin" *ngIf="isConnecting"></fa-icon>
+                <fa-icon [icon]="['fas', 'plug']" *ngIf="!isConnecting"></fa-icon>
+                {{ isConnecting ? 'Connexion…' : 'Se connecter' }}
+              </button>
+            </ng-template>
+          </div>
+
+          <ng-template #loadingConnectSchemaTpl>
+            <div class="connect-form">
+              <div class="dash-loading" *ngIf="isLoadingConnectSchema">
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                <span>Chargement de la configuration…</span>
+              </div>
+              <div class="connect-error" *ngIf="!isLoadingConnectSchema && connectError">
+                <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+                {{ connectError }}
+              </div>
+            </div>
+          </ng-template>
+        </div>
+      </div>
+    </ng-template>
+
+  </div><!-- end .calendar-content -->
+</div><!-- end .calendar-hub -->
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     Event detail modal
+═══════════════════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" *ngIf="showEventModal" (click)="closeEventModal()">
+  <div class="modal-panel" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ selectedEvent?.title }}</h3>
+      <button class="modal-close" (click)="closeEventModal()">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+    <div class="modal-body" *ngIf="selectedEvent">
+      <div class="event-detail-row">
+        <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+        <span>{{ formatDateTime(selectedEvent.start) }}
+          <ng-container *ngIf="selectedEvent.end"> — {{ formatDateTime(selectedEvent.end) }}</ng-container>
+        </span>
+      </div>
+      <div class="event-detail-row" *ngIf="selectedEvent.location">
+        <fa-icon [icon]="['fas', 'location-dot']"></fa-icon>
+        <span>{{ selectedEvent.location }}</span>
+      </div>
+      <div class="event-detail-row" *ngIf="selectedEvent.description">
+        <fa-icon [icon]="['fas', 'align-left']"></fa-icon>
+        <span>{{ selectedEvent.description }}</span>
+      </div>
+      <div class="event-detail-row" *ngIf="selectedEvent.attendees?.length">
+        <fa-icon [icon]="['fas', 'users']"></fa-icon>
+        <div class="attendees-list">
+          <span class="attendee-chip" *ngFor="let a of selectedEvent.attendees">
+            {{ a.name || a.email }}
+          </span>
+        </div>
+      </div>
+      <div class="event-detail-row" *ngIf="selectedEvent.organizer">
+        <fa-icon [icon]="['fas', 'user-tie']"></fa-icon>
+        <span>Organisé par {{ selectedEvent.organizer.name || selectedEvent.organizer.email }}</span>
+      </div>
+
+      <!-- AI Prep brief -->
+      <div class="prep-brief" *ngIf="prepBrief">
+        <div class="prep-brief-label">
+          <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+          Fiche de préparation IA
+        </div>
+        <div class="prep-brief-content markdown-content" [innerHTML]="renderMarkdown(prepBrief)"></div>
+        <div class="prep-brief-contract" *ngIf="prepBriefContract as contract">
+          <div class="prep-brief-contract__meta">
+            <span>{{ getCalendarContractStatusLabel(contract.task_status) }}</span>
+            <span *ngIf="contract.calendar_action">{{ contract.calendar_action }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="prep-brief-loading" *ngIf="isLoadingBrief">
+        <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+        <span>Génération de la fiche…</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="loadPrepBrief()" [disabled]="isLoadingBrief">
+        <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+        Fiche IA
+      </button>
+      <button class="btn-danger" (click)="deleteEvent()">
+        <fa-icon [icon]="['fas', 'trash']"></fa-icon>
+        Supprimer
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     Create event modal
+═══════════════════════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" *ngIf="showCreateModal" (click)="closeCreateModal()">
+  <div class="modal-panel" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Nouvel événement</h3>
+      <button class="modal-close" (click)="closeCreateModal()">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="form-field">
+        <label>Titre *</label>
+        <input class="form-input" type="text" [(ngModel)]="newEvent.title" placeholder="Titre de l'événement" />
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label>Début</label>
+          <input class="form-input" type="datetime-local" [(ngModel)]="newEvent.start" />
+        </div>
+        <div class="form-field">
+          <label>Fin</label>
+          <input class="form-input" type="datetime-local" [(ngModel)]="newEvent.end" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label>Lieu</label>
+        <input class="form-input" type="text" [(ngModel)]="newEvent.location" placeholder="Salle, adresse…" />
+      </div>
+      <div class="form-field">
+        <label>Description</label>
+        <textarea class="form-input form-textarea" [(ngModel)]="newEvent.description" rows="3" placeholder="Notes…"></textarea>
+      </div>
+      <label class="form-checkbox">
+        <input type="checkbox" [(ngModel)]="newEvent.allDay" />
+        Toute la journée
+      </label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="closeCreateModal()">Annuler</button>
+      <button class="btn-primary" (click)="saveNewEvent()" [disabled]="isSavingEvent || !newEvent.title.trim()">
+        <fa-icon [icon]="['fas', 'circle-notch']" animation="spin" *ngIf="isSavingEvent"></fa-icon>
+        <fa-icon [icon]="['fas', 'check']" *ngIf="!isSavingEvent"></fa-icon>
+        Créer
+      </button>
+    </div>
+  </div>
+</div>

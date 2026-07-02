@@ -1,0 +1,74 @@
+--- a/agent/chat_completion_helpers.py	2026-06-14 20:06:11.876878538 +0000
++++ b/agent/chat_completion_helpers.py	2026-06-14 20:06:11.880878527 +0000
+@@ -65,6 +65,35 @@
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _stream_delta_to_text(value: Any) -> str:
++    """Normalize provider stream deltas to text before concatenation.
++
++    Some OpenAI-compatible providers stream reasoning/content deltas as rich
++    blocks (lists or typed dictionaries) instead of plain strings.  The stream
++    accumulator must never crash because of that shape difference, otherwise
++    already-generated tool calls are dropped.
++    """
++    if value is None:
++        return ""
++    if isinstance(value, str):
++        return value
++    if isinstance(value, (list, tuple)):
++        return "".join(_stream_delta_to_text(item) for item in value)
++    if isinstance(value, dict):
++        for key in ("text", "content", "reasoning", "reasoning_content"):
++            text = _stream_delta_to_text(value.get(key))
++            if text:
++                return text
++        return ""
++    for attr in ("text", "content", "reasoning", "reasoning_content"):
++        try:
++            text = _stream_delta_to_text(getattr(value, attr, None))
++        except Exception:
++            text = ""
++        if text:
++            return text
++    return str(value)
++
+ 
+ def _ra():
+     """Lazy ``run_agent`` reference.
+@@ -1806,16 +1835,22 @@
+             # Accumulate reasoning content
+             reasoning_text = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+             if reasoning_text:
++                reasoning_text = _stream_delta_to_text(reasoning_text)
++                if not reasoning_text:
++                    continue
+                 reasoning_parts.append(reasoning_text)
+                 _fire_first_delta()
+                 agent._fire_reasoning_delta(reasoning_text)
+ 
+             # Accumulate text content — fire callback only when no tool calls
+             if delta and delta.content:
+-                content_parts.append(delta.content)
++                content_text = _stream_delta_to_text(delta.content)
++                if not content_text:
++                    continue
++                content_parts.append(content_text)
+                 if not tool_calls_acc:
+                     _fire_first_delta()
+-                    agent._fire_stream_delta(delta.content)
++                    agent._fire_stream_delta(content_text)
+                     deltas_were_sent["yes"] = True
+                 # Tool calls suppress regular content streaming (avoids
+                 # displaying chatty "I'll use the tool..." text alongside
+@@ -1830,8 +1865,8 @@
+                 # box is already closed (tool boundary flush).
+                 elif agent.stream_delta_callback:
+                     try:
+-                        agent.stream_delta_callback(delta.content)
+-                        agent._record_streamed_assistant_text(delta.content)
++                        agent.stream_delta_callback(content_text)
++                        agent._record_streamed_assistant_text(content_text)
+                     except Exception:
+                         pass
+ 

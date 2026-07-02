@@ -1,0 +1,60 @@
+<div class="widget email-widget">
+
+  <!-- En-tête section -->
+  <div class="widget-header">
+    <div class="widget-title">
+      <fa-icon [icon]="['fas', 'envelope']"></fa-icon>
+      <h3>Messagerie</h3>
+      <span class="ew-count" *ngIf="emailSummary">
+        {{ emailSummary.totalEmails }} email{{ emailSummary.totalEmails > 1 ? 's' : '' }}
+        <span class="ew-count--urgent" *ngIf="emailSummary.urgentCount">
+          &middot; {{ emailSummary.urgentCount }} urgent{{ emailSummary.urgentCount > 1 ? 's' : '' }}
+        </span>
+      </span>
+    </div>
+    <div class="ew-header-actions">
+      <button class="ew-refresh" (click)="refreshDigest()" [disabled]="digestLoading" title="Actualiser la synthèse">
+        <fa-icon [icon]="['fas', 'arrows-rotate']" [animation]="digestLoading ? 'spin' : undefined"></fa-icon>
+      </button>
+      <a class="widget-link" routerLink="/email">Ouvrir &rarr;</a>
+    </div>
+  </div>
+
+  <!-- Chargement -->
+  <div class="widget-content ew-loading" *ngIf="digestLoading && !emailSummary">
+    <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+    <span>Analyse de la messagerie en cours&hellip;</span>
+  </div>
+
+  <!-- Synthèse IA -->
+  <div class="widget-content" *ngIf="emailSummary && digestView">
+
+    <!-- Aperçu texte -->
+    <p class="ew-overview" *ngIf="digestView.overview">{{ digestView.overview }}</p>
+
+    <!-- Actions recommandées -->
+    <ul class="ew-actions" *ngIf="digestView.recommendedActions?.length">
+      <li *ngFor="let action of digestView.recommendedActions.slice(0, 4); trackBy: trackByDigestAction">
+        <span class="ew-action-dot" [ngClass]="getPriorityClass(action.priority)"></span>
+        <span class="ew-action-text">{{ action.action }}</span>
+        <span class="ew-action-prio" [ngClass]="getPriorityClass(action.priority)">{{ action.priority || 'normal' }}</span>
+      </li>
+    </ul>
+
+    <!-- Sujets clés -->
+    <div class="ew-topics" *ngIf="emailSummary.keyTopics?.length">
+      <span class="ew-topic" *ngFor="let topic of emailSummary.keyTopics.slice(0, 6)">{{ topic }}</span>
+    </div>
+
+  </div>
+
+  <!-- Non connecté -->
+  <div class="widget-content" *ngIf="!emailSummary && !digestLoading">
+    <div class="widget-empty">
+      <fa-icon [icon]="['fas', 'envelope-open-text']"></fa-icon>
+      <p>Messagerie non configurée.</p>
+      <a routerLink="/email" class="connect-btn">Connecter un compte &rarr;</a>
+    </div>
+  </div>
+
+</div>

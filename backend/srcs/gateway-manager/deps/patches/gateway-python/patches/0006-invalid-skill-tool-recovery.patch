@@ -1,0 +1,63 @@
+diff --git a/agent/conversation_loop.py b/agent/conversation_loop.py
+--- a/agent/conversation_loop.py
++++ b/agent/conversation_loop.py
+@@ -73,6 +73,43 @@
+ logger = logging.getLogger(__name__)
+ 
+ 
++def _invalid_tool_skill_recovery_hint(tool_name: str) -> Optional[str]:
++    """Return a native skills guidance hint when a skill is called as a tool.
++
++    Skills are progressively disclosed through ``skills_list`` and
++    ``skill_view``; they are not callable tools themselves. Some models still
++    attempt to call a discovered skill name directly (for example
++    ``google-workspace``). When that happens, a generic "tool does not exist"
++    message often makes the model conclude that the capability is unavailable.
++    If the name matches an installed skill, give it the correct Hermes-native
++    recovery path instead.
++    """
++    requested = str(tool_name or "").strip()
++    if not requested:
++        return None
++    try:
++        from tools.skills_tool import skills_list
++
++        payload = json.loads(skills_list())
++    except Exception:
++        return None
++    if not isinstance(payload, dict) or not payload.get("success"):
++        return None
++    for skill in payload.get("skills") or []:
++        if not isinstance(skill, dict):
++            continue
++        name = str(skill.get("name") or "").strip()
++        if name != requested:
++            continue
++        return (
++            f"'{requested}' is an installed Hermes skill, not a direct callable tool. "
++            f"Recover by calling skill_view with name '{requested}' to load its instructions, "
++            "then use the available tools described by that skill, usually terminal for bundled scripts. "
++            f"Do not conclude the capability is unavailable just because '{requested}' is not in the direct tool list."
++        )
++    return None
++
++
+ def _ollama_context_limit_error(agent: Any, request_tokens: int) -> Optional[str]:
+     """Return a user-facing error when Ollama is loaded with too little context."""
+     if not getattr(agent, "tools", None):
+@@ -3624,7 +3661,14 @@
+                     messages.append(assistant_msg)
+                     for tc in assistant_message.tool_calls:
+                         if tc.function.name not in agent.valid_tool_names:
+-                            content = f"Tool '{tc.function.name}' does not exist. Available tools: {available}"
++                            skill_hint = _invalid_tool_skill_recovery_hint(tc.function.name)
++                            if skill_hint:
++                                content = (
++                                    f"Tool '{tc.function.name}' does not exist as a direct tool. "
++                                    f"Available direct tools: {available}\n\n{skill_hint}"
++                                )
++                            else:
++                                content = f"Tool '{tc.function.name}' does not exist. Available tools: {available}"
+                         else:
+                             content = "Skipped: another tool call in this turn used an invalid name. Please retry this tool call."
+                         messages.append({

@@ -1,0 +1,174 @@
+<div class="file-browser" [class.compact]="compact" [class.loading]="isLoading">
+  <!-- Breadcrumb Navigation -->
+  <div class="breadcrumb">
+    <button class="breadcrumb-item root" (click)="navigateToRoot()" [disabled]="isLoading">
+      <i class="fa-solid fa-home"></i>
+    </button>
+    <button class="breadcrumb-item refresh" (click)="refresh()" [disabled]="isLoading" title="Refresh">
+      <i class="fa-solid fa-rotate-right" [class.spinning]="isLoading"></i>
+    </button>
+    <ng-container *ngFor="let part of getPathParts(); let i = index">
+      <span class="breadcrumb-separator">/</span>
+      <button
+        class="breadcrumb-item"
+        (click)="navigateToBreadcrumb(i)"
+        [disabled]="isLoading"
+      >
+        {{ part }}
+      </button>
+    </ng-container>
+  </div>
+
+  <!-- Error Message -->
+  <div class="error-message" *ngIf="error">
+    <i class="fa-solid fa-circle-exclamation"></i>
+    <span>{{ error }}</span>
+    <button class="retry-btn" (click)="loadRuntimeAndFiles()">Retry</button>
+  </div>
+
+  <!-- Loading State -->
+  <div class="loading-overlay" *ngIf="isLoading && files.length === 0">
+    <div class="loading-spinner">
+      <i class="fa-solid fa-spinner fa-spin"></i>
+      <span>Loading files...</span>
+    </div>
+  </div>
+
+  <!-- File List -->
+  <div class="file-list" *ngIf="!error">
+    <div class="loading-inline" *ngIf="isLoading && files.length">
+      <i class="fa-solid fa-spinner fa-spin"></i>
+      <span>Loading folder...</span>
+    </div>
+    <!-- Back Button -->
+    <div
+      class="file-item back-item"
+      *ngIf="currentPath && currentPath !== '/'"
+      (click)="navigateUp()"
+    >
+      <div class="file-icon">
+        <i class="fa-solid fa-arrow-left"></i>
+      </div>
+      <div class="file-info">
+        <span class="file-name">..</span>
+        <span class="file-meta">Parent directory</span>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="files.length === 0 && !isLoading">
+      <i class="fa-solid fa-folder-open"></i>
+      <span>This folder is empty</span>
+    </div>
+
+    <!-- Files -->
+    <div
+      class="file-item"
+      *ngFor="let file of files; trackBy: trackByPath"
+      [class.selected]="selectedFile?.path === file.path"
+      [class.is-directory]="file.type === 'directory'"
+      (click)="onFileClick(file)"
+      (dblclick)="onFileDoubleClick(file)"
+    >
+      <div class="file-icon" [class.folder]="file.type === 'directory'">
+        <i class="fa-solid" [ngClass]="getIcon(file)"></i>
+      </div>
+      <div class="file-info">
+        <span class="file-name">{{ file.name }}</span>
+        <span class="file-meta">
+          <span class="file-size" *ngIf="file.type === 'file'">{{ formatSize(file.size) }}</span>
+          <span class="file-date" *ngIf="file.modified">{{ formatDate(file.modified) }}</span>
+        </span>
+      </div>
+      <div class="file-actions" *ngIf="file.type === 'file' && (canAttach || canPreview || canDownload || canDelete)">
+        <button
+          class="action-btn attach-btn"
+          *ngIf="canAttach"
+          (click)="attachFile(file, $event)"
+          title="Attach to chat"
+        >
+          <i class="fa-solid fa-paperclip"></i>
+        </button>
+        <button
+          class="action-btn"
+          *ngIf="canPreview && isPreviewable(file) && !compact"
+          (click)="previewFile(file); $event.stopPropagation()"
+          title="Preview"
+        >
+          <i class="fa-solid fa-eye"></i>
+        </button>
+        <button
+          class="action-btn"
+          *ngIf="canDownload && !compact"
+          (click)="downloadFile(file); $event.stopPropagation()"
+          title="Download"
+        >
+          <i class="fa-solid fa-download"></i>
+        </button>
+        <button
+          class="action-btn danger-btn"
+          *ngIf="canDelete && !compact"
+          (click)="deleteFile(file); $event.stopPropagation()"
+          title="Delete"
+        >
+          <i class="fa-solid fa-trash"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- File Preview Panel -->
+  <div class="preview-panel" *ngIf="filePreview !== null && canPreview">
+    <div class="preview-header">
+      <div class="preview-title">
+        <i class="fa-solid fa-file-code"></i>
+        <span>{{ selectedFile?.name }}</span>
+      </div>
+      <div class="preview-actions">
+        <button class="action-btn" (click)="downloadFile(selectedFile!)" title="Download">
+          <i class="fa-solid fa-download"></i>
+        </button>
+        <button class="action-btn close-btn" (click)="closePreview()" title="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+    <div class="preview-content">
+      <div class="preview-loading" *ngIf="previewLoading">
+        <i class="fa-solid fa-spinner fa-spin"></i>
+        <span>Loading...</span>
+      </div>
+      <pre *ngIf="!previewLoading"><code>{{ filePreview }}</code></pre>
+    </div>
+  </div>
+
+  <!-- Runtime Info Footer -->
+  <div class="agent-info" *ngIf="runtimeInfoVisible && runtimeInfo">
+    <div class="info-item">
+      <i class="fa-solid fa-robot"></i>
+      <span>{{ runtimeInfo.runtime_id }}</span>
+    </div>
+    <div class="info-item workspace-path" title="{{ workspaceDisplayPath }}">
+      <i class="fa-solid fa-hard-drive"></i>
+      <span>{{ workspaceDisplayPath }}</span>
+    </div>
+    <div class="info-item workspace-actions">
+      <button
+        class="action-btn"
+        type="button"
+        (click)="copyWorkspacePath($event)"
+        title="Copier le chemin workspace"
+      >
+        <i class="fa-solid fa-copy"></i>
+      </button>
+      <button
+        class="action-btn"
+        type="button"
+        (click)="openWorkspaceInFileManager($event)"
+        title="Tenter l'ouverture locale (file://)"
+      >
+        <i class="fa-solid fa-folder-open"></i>
+      </button>
+    </div>
+  </div>
+</div>

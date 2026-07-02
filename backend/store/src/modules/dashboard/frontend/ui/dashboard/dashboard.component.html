@@ -1,0 +1,202 @@
+<div class="dashboard page-offset">
+  <main class="db-main">
+
+    <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
+    <div class="db-hero">
+      <div class="db-hero-left">
+        <h1 class="db-hero-greeting">{{ greeting }},&nbsp;<span class="db-hero-name">{{ currentUser?.username || 'Utilisateur' }}</span></h1>
+        <p class="db-hero-date">{{ currentTime | date:'EEEE d MMMM yyyy' }}</p>
+      </div>
+      <div class="db-hero-right">
+        <span class="db-hero-clock">{{ currentTime | date:'HH:mm' }}</span>
+        <button class="db-icon-btn" (click)="refresh()" title="Actualiser le tableau de bord">
+          <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Quick Actions Rail ────────────────────────────────────────────────── -->
+    <div class="db-qrail" *ngIf="quickActions.length > 0">
+      <button
+        *ngFor="let action of quickActions"
+        class="db-qa"
+        [style.--qa-accent]="action.color || 'var(--color-primary)'"
+        (click)="executeQuickAction(action)"
+      >
+        <span class="db-qa-ico"><fa-icon [icon]="['fas', action.icon]"></fa-icon></span>
+        <span class="db-qa-lbl">{{ action.label }}</span>
+      </button>
+    </div>
+
+    <!-- ── Stat Cards ─────────────────────────────────────────────────────────── -->
+    <div class="db-priorities" *ngIf="priorities.length">
+      <button
+        type="button"
+        class="db-priority"
+        *ngFor="let priority of priorities"
+        [class.db-priority--attention]="priority.level === 'attention'"
+        [class.db-priority--setup]="priority.level === 'setup'"
+        (click)="navigateToPriority(priority)"
+      >
+        <div class="db-priority-body">
+          <span class="db-priority-kicker">{{ priority.module }}</span>
+          <strong class="db-priority-title">{{ priority.title }}</strong>
+          <span class="db-priority-text">{{ priority.message }}</span>
+        </div>
+        <span class="db-priority-count" *ngIf="priority.count">{{ priority.count }}</span>
+      </button>
+    </div>
+
+    <div class="db-stats">
+
+      <div class="db-stat db-stat--blue" (click)="navigateTo('/chat')">
+        <div class="db-stat-ico">
+          <fa-icon [icon]="['fas', 'comments']"></fa-icon>
+        </div>
+        <div class="db-stat-body">
+          <span class="db-stat-val">{{ stats.conversationCount }}</span>
+          <span class="db-stat-lbl">Conversations</span>
+        </div>
+        <fa-icon class="db-stat-arrow" [icon]="['fas', 'chevron-right']"></fa-icon>
+      </div>
+
+      <div class="db-stat db-stat--emerald" (click)="navigateTo('/scheduler')">
+        <div class="db-stat-ico">
+          <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+        </div>
+        <div class="db-stat-body">
+          <span class="db-stat-val">{{ stats.scheduledTasks }}</span>
+          <span class="db-stat-lbl">Tâches planifiées</span>
+        </div>
+        <fa-icon class="db-stat-arrow" [icon]="['fas', 'chevron-right']"></fa-icon>
+      </div>
+
+      <div class="db-stat db-stat--violet" (click)="navigateTo('/modules')">
+        <div class="db-stat-ico">
+          <fa-icon [icon]="['fas', 'plug']"></fa-icon>
+        </div>
+        <div class="db-stat-body">
+          <span class="db-stat-val">{{ stats.connectedServices }}</span>
+          <span class="db-stat-lbl">Sources connectées</span>
+        </div>
+        <fa-icon class="db-stat-arrow" [icon]="['fas', 'chevron-right']"></fa-icon>
+      </div>
+
+      <div class="db-stat db-stat--amber">
+        <div class="db-stat-ico">
+          <fa-icon [icon]="['fas', 'circle-notch']"></fa-icon>
+        </div>
+        <div class="db-stat-body">
+          <span class="db-stat-val">{{ stats.activeActivities }}</span>
+          <span class="db-stat-lbl">Activités en cours</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── Content Grid ───────────────────────────────────────────────────────── -->
+    <div class="db-grid">
+
+      <!-- Main column: sections + module widgets -->
+      <div class="db-col-main">
+
+        <ng-container *ngFor="let section of moduleSections">
+          <div class="db-card">
+            <ng-container *ngComponentOutlet="section.component"></ng-container>
+          </div>
+        </ng-container>
+
+        <ng-container *ngFor="let widget of moduleWidgets">
+          <div class="db-card">
+            <ng-container *ngComponentOutlet="widget.component"></ng-container>
+          </div>
+        </ng-container>
+
+        <div class="db-col-main-empty" *ngIf="moduleSections.length === 0 && moduleWidgets.length === 0">
+          <fa-icon [icon]="['fas', 'box-open']"></fa-icon>
+          <span>Le sandbox navigateur expose seulement les surfaces compatibles avec modular.</span>
+        </div>
+
+      </div>
+
+      <!-- Side column: activity feed + module nav shortcuts -->
+      <aside class="db-col-side">
+
+        <!-- Activity feed -->
+        <div class="db-card db-card--feed">
+          <div class="db-card-hd">
+            <fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon>
+            <span>Activité récente</span>
+          </div>
+
+          <div class="db-feed-loading" *ngIf="isLoading">
+            <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+            <span>Chargement…</span>
+          </div>
+
+          <div class="db-feed-empty" *ngIf="!isLoading && activities.length === 0">
+            <fa-icon [icon]="['fas', 'inbox']"></fa-icon>
+            <span>Aucune activité récente</span>
+          </div>
+
+          <ul class="db-feed-list" *ngIf="!isLoading && activities.length > 0">
+            <li
+              class="db-feed-item"
+              *ngFor="let act of activities"
+              [class.db-feed-item--link]="!!act.route"
+              (click)="act.route && navigateTo(act.route)"
+            >
+              <span class="db-feed-dot db-feed-dot--{{ act.type }}">
+                <fa-icon
+                  [icon]="['fas', act.icon]"
+                  [animation]="act.icon === 'circle-notch' ? 'spin' : undefined"
+                ></fa-icon>
+              </span>
+              <div class="db-feed-body">
+                <span class="db-feed-title">{{ act.title }}</span>
+                <span class="db-feed-meta">{{ formatTime(act.timestamp) }}</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Module shortcuts grid -->
+        <div class="db-card db-card--shortcuts">
+          <div class="db-card-hd">
+            <fa-icon [icon]="['fas', 'toolbox']"></fa-icon>
+            <span>Accès rapides</span>
+          </div>
+          <div class="db-shortcuts-grid">
+            <a class="db-shortcut" routerLink="/dashboard">
+              <span class="db-shortcut-ico" style="--sc-color: #3b82f6">
+                <fa-icon [icon]="['fas', 'chart-line']"></fa-icon>
+              </span>
+              <span class="db-shortcut-lbl">Dashboard</span>
+            </a>
+            <a class="db-shortcut" routerLink="/modules">
+              <span class="db-shortcut-ico" style="--sc-color: #10b981">
+                <fa-icon [icon]="['fas', 'layer-group']"></fa-icon>
+              </span>
+              <span class="db-shortcut-lbl">Modules</span>
+            </a>
+            <a class="db-shortcut" routerLink="/settings">
+              <span class="db-shortcut-ico" style="--sc-color: #f59e0b">
+                <fa-icon [icon]="['fas', 'sliders']"></fa-icon>
+              </span>
+              <span class="db-shortcut-lbl">Settings</span>
+            </a>
+            <a class="db-shortcut" href="/platform/backend/docs" target="_blank" rel="noreferrer">
+              <span class="db-shortcut-ico" style="--sc-color: #8b5cf6">
+                <fa-icon [icon]="['fas', 'code']"></fa-icon>
+              </span>
+              <span class="db-shortcut-lbl">API Docs</span>
+            </a>
+          </div>
+        </div>
+
+      </aside>
+
+    </div>
+
+  </main>
+</div>

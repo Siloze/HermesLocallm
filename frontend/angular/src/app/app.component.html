@@ -1,0 +1,34 @@
+<div class="app-shell">
+  <app-header
+    *ngIf="!isLoginPage"
+    [mobileOpen]="sidebarOpen"
+    (mobileClose)="sidebarOpen = false"
+  ></app-header>
+  <div class="app-content" [class.app-content--auth]="isLoginPage">
+    <!-- Mobile top bar -->
+    <div class="mobile-topbar" *ngIf="!isLoginPage">
+      <button class="mobile-menu-btn" (click)="sidebarOpen = true" aria-label="Ouvrir le menu">
+        <fa-icon [icon]="['fas', 'bars']"></fa-icon>
+      </button>
+      <span class="mobile-brand">Locallm</span>
+    </div>
+
+    <div class="status-bar"
+         *ngIf="shouldShowBar"
+         [class.status-bar--warn]="connectionStatus === 'reconnecting' && !errorMessage"
+         [class.status-bar--error]="connectionStatus === 'disconnected' || !!errorMessage">
+      <div class="status-bar-main" (click)="toggleExpand()">
+        <span class="status-bar-dot"></span>
+        <fa-icon [icon]="['fas', connectionStatus === 'reconnecting' && !errorMessage ? 'spinner' : 'triangle-exclamation']"
+                 [animation]="connectionStatus === 'reconnecting' && !errorMessage ? 'spin' : undefined">
+        </fa-icon>
+        <span class="status-bar-label">{{ barLabel }}</span>
+        <fa-icon [icon]="['fas', isExpanded ? 'chevron-up' : 'chevron-down']" class="status-bar-chevron"></fa-icon>
+      </div>
+      <div class="status-bar-detail" *ngIf="isExpanded && barDetail">{{ barDetail }}</div>
+    </div>
+
+    <router-outlet></router-outlet>
+
+  </div>
+</div>

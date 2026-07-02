@@ -1,0 +1,392 @@
+<div class="doc-editor-shell" data-density="regular">
+  <input
+    #fileInput
+    type="file"
+    [accept]="acceptedTypes()"
+    (change)="onFileSelected($event)"
+    hidden
+  />
+
+  <ng-container *ngIf="!selectedDoc; else editorView">
+    <main class="doc-home">
+      <section class="doc-home__content">
+        <div class="eyebrow">Éditeur de documents · IA</div>
+        <h1>
+          Ouvrez un document,
+          <em>laissez l’IA travailler avec vous.</em>
+        </h1>
+        <p>
+          Déposez un PDF, un document, une présentation ou un tableur. Posez vos questions,
+          préparez des modifications, acceptez ou refusez les propositions, puis revenez dans
+          l’historique des versions à tout moment.
+        </p>
+
+        <button
+          class="upload-drop"
+          type="button"
+          [class.dragging]="isDragging"
+          [class.uploading]="uploadStatus === 'uploading'"
+          [class.done]="uploadStatus === 'done'"
+          [class.error]="uploadStatus === 'error'"
+          (click)="triggerUpload()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="onDragLeave()"
+          (drop)="onDrop($event)"
+        >
+          <span class="upload-drop__icon">
+            <fa-icon *ngIf="uploadStatus !== 'uploading' && uploadStatus !== 'done'" icon="cloud-upload-alt"></fa-icon>
+            <fa-icon *ngIf="uploadStatus === 'uploading'" icon="circle-notch" animation="spin"></fa-icon>
+            <fa-icon *ngIf="uploadStatus === 'done'" icon="check"></fa-icon>
+          </span>
+          <span class="upload-drop__copy">
+            <strong>
+              {{ uploadStatus === 'uploading' ? 'Analyse du document…' : 'Glissez un fichier ici, ou cliquez pour parcourir' }}
+            </strong>
+            <small>PDF · DOCX · PPTX · XLSX · CSV · TXT · MD</small>
+            <small *ngIf="uploadStatus === 'error'" class="upload-drop__error">{{ uploadError || 'Erreur d’import' }}</small>
+          </span>
+          <span class="btn btn-primary">Importer</span>
+        </button>
+
+        <div class="recent-header">
+          <h2>Reprendre un document récent</h2>
+          <span class="eyebrow">{{ documents.length }} fichier{{ documents.length > 1 ? 's' : '' }}</span>
+        </div>
+
+        <div class="recent-list" *ngIf="!isLoadingList; else loadingDocs">
+          <button
+            *ngFor="let doc of documents; let i = index"
+            class="recent-row"
+            type="button"
+            [style.animationDelay.ms]="i * 35"
+            (click)="openDocument(doc)"
+          >
+            <span class="kind-glyph" [style.color]="typeColor(doc.type)">
+              {{ doc.type === 'other' ? 'FILE' : doc.type.toUpperCase() }}
+            </span>
+            <span class="recent-row__body">
+              <strong [title]="doc.name">{{ doc.name }}</strong>
+              <small>{{ formatDate(doc.uploaded_at) }} · {{ formatSize(doc.size) }}</small>
+            </span>
+            <button class="icon-button" type="button" (click)="deleteDocument(doc, $event)" title="Supprimer">
+              <fa-icon icon="trash"></fa-icon>
+            </button>
+          </button>
+
+          <div *ngIf="!hasDocuments" class="empty-docs">
+            <fa-icon icon="file-alt"></fa-icon>
+            <span>Aucun document importé pour l’instant.</span>
+          </div>
+        </div>
+
+        <div *ngIf="!isLoadingList && listLoadError" class="empty-docs empty-docs--error">
+          <fa-icon icon="exclamation-triangle"></fa-icon>
+          <span>{{ listLoadError }}</span>
+        </div>
+
+        <ng-template #loadingDocs>
+          <div class="loading-line">
+            <fa-icon icon="circle-notch" animation="spin"></fa-icon>
+            Chargement des documents…
+          </div>
+        </ng-template>
+      </section>
+    </main>
+  </ng-container>
+
+  <ng-template #editorView>
+    <div class="doc-editor">
+      <header class="editor-topbar">
+        <span class="kind-glyph kind-glyph--small" [style.color]="typeColor(selectedDoc!.info.type)">
+          {{ selectedDoc!.info.type === 'other' ? 'FILE' : selectedDoc!.info.type.toUpperCase() }}
+        </span>
+        <div class="editor-title">
+          <strong>{{ selectedDoc!.info.name }}</strong>
+          <span class="version-status" [class.pending]="!!pendingProposal" [class.old]="selectedVersion && !atLatestVersion">
+            <i></i>{{ currentStatusLabel }}
+          </span>
+        </div>
+        <div class="editor-spacer"></div>
+        <span class="eyebrow" *ngIf="selectedDoc?.skill as skill">
+          Handler {{ skill.name || skill.id || 'document' }}
+        </span>
+        <button class="btn btn-sm" type="button" (click)="downloadCurrentSelection($event)">
+          <fa-icon icon="download"></fa-icon>
+          Exporter
+        </button>
+        <button class="btn btn-sm" type="button" (click)="closeDocument()">
+          <fa-icon icon="upload"></fa-icon>
+          Nouveau document
+        </button>
+      </header>
+
+      <div class="editor-body">
+        <aside class="assistant-panel">
+          <div class="panel-tabs">
+            <button type="button" [class.active]="assistantTab === 'chat'" (click)="setAssistantTab('chat')">
+              Assistant
+            </button>
+            <button type="button" [class.active]="assistantTab === 'history'" (click)="setAssistantTab('history')">
+              Historique
+              <span>{{ (selectedDoc?.versions?.length || 0) + 1 }}</span>
+            </button>
+          </div>
+
+          <section class="chat-panel" *ngIf="assistantTab === 'chat'; else historyPanel">
+            <div class="messages">
+              <div
+                *ngFor="let message of assistantMessages"
+                class="message"
+                [class.message--user]="message.role === 'user'"
+                [class.message--assistant]="message.role === 'assistant'"
+              >
+                <div *ngIf="message.role === 'assistant'" class="avatar">
+                  <fa-icon icon="robot"></fa-icon>
+                </div>
+                <div class="bubble">
+                  <code *ngIf="message.context">{{ message.context }}</code>
+                  <p>{{ message.text }}</p>
+
+                  <div *ngIf="message.proposalFor && pendingProposal" class="proposal-card">
+                    <div class="proposal-card__head">
+                      <i></i>
+                      <strong>Proposition · {{ pendingProposal.summary }}</strong>
+                    </div>
+                    <div class="proposal-card__actions">
+                      <button class="btn btn-primary btn-sm" type="button" (click)="acceptPendingProposal()" [disabled]="assistantThinking">
+                        <fa-icon icon="check"></fa-icon>
+                        Accepter
+                      </button>
+                      <button class="btn btn-sm" type="button" (click)="rejectPendingProposal()" [disabled]="assistantThinking">
+                        Refuser
+                      </button>
+                    </div>
+                  </div>
+
+                  <span *ngIf="message.status === 'accepted'" class="message-status accepted">Appliqué</span>
+                  <span *ngIf="message.status === 'rejected'" class="message-status">Proposition refusée</span>
+                </div>
+              </div>
+
+              <div class="message message--assistant thinking" *ngIf="assistantThinking">
+                <div class="avatar"><fa-icon icon="robot"></fa-icon></div>
+                <div class="typing">
+                  <i></i><i></i><i></i>
+                </div>
+              </div>
+            </div>
+
+            <div class="suggestions" *ngIf="!assistantThinking && !pendingProposal">
+              <button
+                *ngFor="let suggestion of assistantSuggestions"
+                type="button"
+                class="chip"
+                (click)="runSuggestion(suggestion)"
+              >
+                {{ suggestion.label }}
+              </button>
+            </div>
+
+            <div class="assistant-input">
+              <div class="mode-switch">
+                <button type="button" [class.active]="aiCategory === 'question'" (click)="setAssistantCategory('question')">
+                  Question
+                </button>
+                <button type="button" [class.active]="aiCategory === 'modify'" (click)="setAssistantCategory('modify')">
+                  Modification
+                </button>
+              </div>
+              <div class="composer">
+                <textarea
+                  [(ngModel)]="freeformText"
+                  rows="2"
+                  [disabled]="!!pendingProposal"
+                  [placeholder]="pendingProposal ? 'Acceptez ou refusez la proposition…' : (aiCategory === 'modify' ? 'Décrivez la modification à préparer…' : 'Posez une question sur ce document…')"
+                ></textarea>
+                <button
+                  class="btn btn-primary btn-icon"
+                  type="button"
+                  [disabled]="!freeformText.trim() || assistantThinking || !!pendingProposal"
+                  (click)="sendAssistantPrompt()"
+                  title="Envoyer"
+                >
+                  <fa-icon icon="comment"></fa-icon>
+                </button>
+              </div>
+              <div *ngIf="aiState.error" class="inline-error">
+                <fa-icon icon="exclamation-triangle"></fa-icon>
+                {{ aiState.error }}
+              </div>
+            </div>
+          </section>
+
+          <ng-template #historyPanel>
+            <section class="timeline">
+              <button
+                type="button"
+                class="timeline-item"
+                [class.active]="!selectedVersionId"
+                (click)="viewOriginal()"
+              >
+                <i></i>
+                <strong>Import du document</strong>
+                <small>{{ formatDate(selectedDoc!.info.uploaded_at) }} · Original</small>
+              </button>
+
+              <button
+                *ngFor="let version of selectedDoc!.versions; let i = index"
+                type="button"
+                class="timeline-item"
+                [class.active]="selectedVersionId === version.version_id"
+                (click)="selectVersion(version)"
+              >
+                <i></i>
+                <strong>{{ version.label || version.version_id }}</strong>
+                <small>{{ formatDate(version.created_at) }} · {{ version.operation }}</small>
+              </button>
+            </section>
+          </ng-template>
+        </aside>
+
+        <main class="document-stage">
+          <div *ngIf="selectedVersion && !atLatestVersion" class="history-banner">
+            <fa-icon icon="history"></fa-icon>
+            <span>
+              Vous consultez <strong>« {{ selectedVersion.label }} »</strong> en lecture seule.
+            </span>
+            <button class="btn btn-sm" type="button" (click)="gotoLatestVersion()">Version actuelle</button>
+            <button class="btn btn-primary btn-sm" type="button" (click)="restoreSelectedVersion()">
+              Restaurer cette version
+            </button>
+          </div>
+
+          <div *ngIf="pendingProposal" class="history-banner history-banner--pending">
+            <fa-icon icon="lightbulb"></fa-icon>
+            <span>
+              Proposition en attente: <strong>{{ pendingProposal.label }}</strong>. Vérifiez l’aperçu puis acceptez ou refusez.
+            </span>
+          </div>
+
+          <div class="selection-context" *ngIf="activePreviewLabel">
+            <span class="eyebrow">{{ activePreviewLabel }}</span>
+            <span>{{ selectedDoc!.info.name }} · {{ formatSize(selectedDoc!.info.size) }}</span>
+          </div>
+
+          <div class="selection-action-bar" *ngIf="selectedPreviewContext">
+            <div class="selection-action-bar__summary">
+              <span class="eyebrow">Sélection</span>
+              <code>{{ selectedPreviewContext.label }}</code>
+              <small>{{ selectedPreviewContext.text.length }} caractères</small>
+            </div>
+            <div class="selection-action-bar__actions">
+              <button class="chip" type="button" (click)="runSelectionAction('summarize', 'question', 'Résume uniquement la sélection.', 'Résumer cette sélection')">
+                Résumer
+              </button>
+              <button class="chip" type="button" (click)="runSelectionAction('key_points', 'question', 'Extrais les points clés uniquement depuis la sélection.', 'Points clés de la sélection')">
+                Points clés
+              </button>
+              <button class="chip" type="button" (click)="runSelectionAction('extract_data', 'question', 'Extrais les données structurées uniquement depuis la sélection.', 'Extraire les données de la sélection')">
+                Données
+              </button>
+              <button class="btn btn-primary btn-sm" type="button" (click)="askAIAboutSelection()">
+                <fa-icon icon="lightbulb"></fa-icon>
+                Demander à l’IA
+              </button>
+              <button class="btn btn-sm" type="button" (click)="runSelectionAction('freeform', 'modify', 'Propose une amélioration claire et fidèle de la sélection, en conservant le contexte du document.', 'Améliorer cette sélection')">
+                Améliorer
+              </button>
+              <button class="btn btn-sm btn-ghost" type="button" (click)="clearSelectedPreviewContext(true)">
+                Effacer
+              </button>
+            </div>
+          </div>
+
+          <div class="selection-chat-context" *ngIf="chatSelectionContext && !selectedPreviewContext">
+            <fa-icon icon="lightbulb"></fa-icon>
+            <span>Contexte prêt pour la prochaine question: <strong>{{ chatSelectionContext.label }}</strong></span>
+            <button type="button" class="btn btn-sm" (click)="chatSelectionContext = null">Retirer</button>
+          </div>
+
+          <section
+            #previewCanvas
+            class="preview-canvas"
+            (mouseup)="capturePreviewSelection()"
+            (keyup)="capturePreviewSelection()"
+          >
+            <div *ngIf="previewState === 'loading'" class="preview-loading">
+              <fa-icon icon="circle-notch" animation="spin"></fa-icon>
+              <span>Chargement de l’aperçu…</span>
+            </div>
+
+            <div *ngIf="previewState === 'pdf'" class="raw-preview raw-preview--pdf">
+              <div class="pdf-pages-shell">
+                <div class="pdf-pages-toolbar">
+                  <div>
+                    <strong>Pages PDF</strong>
+                    <p>Les pages sont déroulées comme des feuilles. Sélectionnez un passage pour demander une action à l’IA.</p>
+                  </div>
+                  <a
+                    *ngIf="previewPdfRawUrl"
+                    class="btn btn-sm btn-ghost"
+                    [href]="previewPdfRawUrl"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Ouvrir le PDF
+                  </a>
+                </div>
+                <div class="pdf-pages-list">
+                  <article
+                    *ngFor="let page of previewPdfPages"
+                    class="pdf-page"
+                    [attr.data-page]="page.page"
+                  >
+                    <header class="pdf-page__header">
+                      <span>Page {{ page.page }}</span>
+                    </header>
+                    <img
+                      class="pdf-page__image"
+                      [src]="page.image"
+                      [alt]="'Aperçu de la page ' + page.page"
+                    />
+                    <div class="pdf-page__text" *ngIf="page.text">{{ page.text }}</div>
+                  </article>
+                  <div *ngIf="previewPdfLoading" class="pdf-pages__loading">
+                    <fa-icon icon="circle-notch" animation="spin"></fa-icon>
+                    <span>Chargement du PDF…</span>
+                  </div>
+                  <div *ngIf="!previewPdfLoading && !previewPdfPages.length" class="empty-preview">
+                    <fa-icon icon="exclamation-triangle"></fa-icon>
+                    <p>L’aperçu paginé de ce PDF est indisponible.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div *ngIf="previewState === 'docx'" class="raw-preview raw-preview--docx">
+              <div #docxPreviewHost class="docx-preview-host"></div>
+            </div>
+
+            <div *ngIf="previewState === 'xlsx'" class="raw-preview raw-preview--xlsx">
+              <div class="xlsx-preview" [innerHTML]="previewXlsxHtml"></div>
+            </div>
+
+            <div *ngIf="previewState === 'text'" class="doc-text-content">
+              <pre class="doc-text">{{ previewText }}</pre>
+            </div>
+
+            <div *ngIf="previewState === 'unsupported'" class="empty-preview">
+              <fa-icon icon="exclamation-triangle"></fa-icon>
+              <p>Aperçu non disponible pour ce format. Vous pouvez quand même utiliser les handlers IA disponibles.</p>
+            </div>
+
+            <div *ngIf="previewState === 'error'" class="empty-preview">
+              <fa-icon icon="exclamation-triangle"></fa-icon>
+              <p>{{ previewError }}</p>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </ng-template>
+</div>

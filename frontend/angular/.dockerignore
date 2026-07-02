@@ -1,0 +1,8 @@
+.angular
+dist
+node_modules
+coverage
+tmp
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

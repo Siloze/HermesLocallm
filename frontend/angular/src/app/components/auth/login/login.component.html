@@ -1,0 +1,124 @@
+<div class="auth-container">
+  <div class="auth-grid">
+    <aside class="auth-aside">
+      <div class="aside-badge">Locallm Workspace</div>
+      <h2 class="aside-title">Focus your AI on projects that matter.</h2>
+      <p class="aside-text">
+        One personal runtime per user, live tools, and a fast chat loop. One
+        login, one workspace runtime.
+      </p>
+      <div class="aside-features">
+        <div class="feature-row">
+          <span class="feature-dot"></span>
+          <span>Project isolation + shared knowledge</span>
+        </div>
+        <div class="feature-row">
+          <span class="feature-dot"></span>
+          <span>Streaming responses with tool traces</span>
+        </div>
+        <div class="feature-row">
+          <span class="feature-dot"></span>
+          <span>Workspace files, search, and automation</span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="auth-card">
+      <div class="auth-header">
+        <h1 class="auth-title">Sign in</h1>
+        <p class="auth-subtitle">Welcome back. Let’s get you productive.</p>
+      </div>
+
+      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="auth-form">
+        @if (errorMessage) {
+          <div class="alert alert-error">
+            <span class="alert-message">{{ errorMessage }}</span>
+          </div>
+        }
+
+        <div class="form-group">
+          <label for="username" class="form-label">Username</label>
+          <input
+            type="text"
+            id="username"
+            formControlName="username"
+            class="form-input"
+            placeholder="Enter your username"
+            [class.input-error]="username?.invalid && username?.touched"
+          />
+          @if (username?.invalid && username?.touched) {
+            <span class="form-error">
+              @if (username?.errors?.['required']) {
+                Username is required
+              }
+              @if (username?.errors?.['minlength']) {
+                Username must be at least 3 characters
+              }
+            </span>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="password" class="form-label">Password</label>
+          <div class="password-input-wrapper">
+            <input
+              [type]="showPassword ? 'text' : 'password'"
+              id="password"
+              formControlName="password"
+              class="form-input"
+              placeholder="Enter your password"
+              [class.input-error]="password?.invalid && password?.touched"
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              (click)="togglePasswordVisibility()"
+              tabindex="-1"
+              aria-label="Toggle password visibility"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                @if (showPassword) {
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                } @else {
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                }
+              </svg>
+            </button>
+          </div>
+          @if (password?.invalid && password?.touched) {
+            <span class="form-error">
+              @if (password?.errors?.['required']) {
+                Password is required
+              }
+              @if (password?.errors?.['minlength']) {
+                Password must be at least 8 characters
+              }
+            </span>
+          }
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="loading || loginForm.invalid"
+        >
+          @if (loading) {
+            <span class="btn-spinner"></span>
+            <span>Signing in...</span>
+          } @else {
+            <span>Continue</span>
+          }
+        </button>
+
+        <div class="auth-footer">
+          <p class="auth-link-text">
+            Don't have an account?
+            <a routerLink="/register" class="auth-link">Sign up</a>
+          </p>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

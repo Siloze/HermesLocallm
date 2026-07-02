@@ -1,0 +1,12 @@
+diff --git a/gateway/platforms/api_server.py b/gateway/platforms/api_server.py
+index 0b8a38d..e6f7b7f 100644
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -2163,6 +2163,7 @@ class APIServerAdapter:
+         store: bool,
+         session_id: str,
+         gateway_session_key: Optional[str] = None,
++        enabled_toolsets_override: Optional[List[str]] = None,
+     ) -> "web.StreamResponse":
+         """Write an SSE stream for POST /v1/responses (OpenAI Responses API).
+ 

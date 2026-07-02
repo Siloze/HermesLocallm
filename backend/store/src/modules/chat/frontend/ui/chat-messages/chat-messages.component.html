@@ -1,0 +1,181 @@
+<main
+  class="chat-scroll-area"
+  #scrollContainer
+  [class.chat-scroll-area--subtle]="subtleHistory"
+>
+  <div class="messages-wrapper">
+    <ng-container *ngIf="messages$ | async as messages">
+      <ng-container *ngFor="let message of messages; trackBy: trackByMessageId">
+
+        <!-- User message: right-aligned bubble -->
+        <div
+          class="msg-user"
+          *ngIf="message.sender === 'user' && isRenderableMessage(message)"
+          [@popIn]
+        >
+          <div class="user-bubble">
+            <pre class="user-bubble__text">{{ message.text }}</pre>
+          </div>
+        </div>
+
+        <!-- AI message: left-aligned with tool calls -->
+        <div
+          class="msg-assistant"
+          *ngIf="message.sender === 'bot' && isRenderableMessage(message)"
+          [@popIn]
+        >
+          <ng-container *ngIf="isMinimalThinking(message); else assistantContent">
+            <div class="thinking-line">
+              <span class="thinking-line__dots" aria-hidden="true">
+                <span class="thinking-line__dot"></span>
+                <span class="thinking-line__dot"></span>
+                <span class="thinking-line__dot"></span>
+              </span>
+              <ng-container *ngIf="getThinkingAgentLabel(message) as agentLabel">
+                <span class="thinking-line__agent">
+                  <span class="thinking-line__agent-name">{{ agentLabel }}</span>
+                  <span class="thinking-line__agent-status">en cours..</span>
+                </span>
+              </ng-container>
+            </div>
+          </ng-container>
+
+          <ng-template #assistantContent>
+            <!-- Tool call steps -->
+            <div class="steps-list" *ngIf="message.toolCalls?.length">
+              <button
+                type="button"
+                class="step-item"
+                *ngFor="let toolCall of message.toolCalls; trackBy: trackByToolCallId"
+                [ngClass]="toolCallClass(toolCall.status)"
+                [class.step-item--expanded]="isToolCallExpanded(message, toolCall)"
+                (click)="toggleToolCallDetails(message, toolCall)"
+              >
+                <span class="step-status-dot" [class]="'step-status-dot--' + toolCall.status"></span>
+                <span class="step-copy">
+                  <span class="step-name">{{ toolCallDisplayName(toolCall) }}</span>
+                  <span class="step-summary" *ngIf="toolCallSummary(toolCall) as summary">
+                    {{ summary }}
+                  </span>
+                </span>
+                <span class="step-pill" *ngIf="isWebTool(toolCall)">
+                  {{ toolCallStatusText(toolCall) }}
+                </span>
+                <fa-icon
+                  *ngIf="hasToolCallDetails(toolCall)"
+                  [icon]="['fas', isToolCallExpanded(message, toolCall) ? 'chevron-up' : 'chevron-down']"
+                  class="step-chevron"
+                ></fa-icon>
+              </button>
+
+              <!-- Step details -->
+              <div
+                class="step-details"
+                *ngFor="let toolCall of message.toolCalls; trackBy: trackByToolCallId"
+                [class.open]="isToolCallExpanded(message, toolCall)"
+                [hidden]="!isToolCallExpanded(message, toolCall)"
+              >
+                <ng-container *ngIf="isWebTool(toolCall); else genericToolDetails">
+                  <div class="web-tool-card" *ngIf="isWebSearch(toolCall)">
+                    <span class="step-details-label">Recherche</span>
+                    <p>{{ toolCallSummary(toolCall) || 'Recherche web en cours' }}</p>
+                  </div>
+
+                  <div class="web-tool-card" *ngIf="isWebExtract(toolCall)">
+                    <span class="step-details-label">Sites consultés</span>
+                    <div class="web-source-list" *ngIf="getWebToolSites(toolCall) as sites">
+                      <a
+                        class="web-source"
+                        *ngFor="let site of sites; trackBy: trackByWebToolSite"
+                        [href]="site.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <fa-icon [icon]="['fas', 'link']"></fa-icon>
+                        <span>{{ site.label }}</span>
+                      </a>
+                      <p class="web-source-empty" *ngIf="sites.length === 0">
+                        Les URLs seront affichées dès que l’agent commence à lire les pages.
+                      </p>
+                    </div>
+                  </div>
+
+                  <details class="technical-tool-payload" *ngIf="hasToolCallDetails(toolCall)">
+                    <summary>Données techniques</summary>
+                    <div class="step-details-block" *ngIf="toolCall.input !== undefined">
+                      <span class="step-details-label">Input</span>
+                      <pre>{{ formatToolPayload(toolCall.input) }}</pre>
+                    </div>
+                    <div class="step-details-block" *ngIf="toolCall.result !== undefined">
+                      <span class="step-details-label">Output</span>
+                      <pre>{{ formatToolPayload(toolCall.result) }}</pre>
+                    </div>
+                  </details>
+                </ng-container>
+
+                <ng-template #genericToolDetails>
+                  <div class="step-details-block" *ngIf="toolCall.input !== undefined">
+                    <span class="step-details-label">Input</span>
+                    <pre>{{ formatToolPayload(toolCall.input) }}</pre>
+                  </div>
+                  <div class="step-details-block" *ngIf="toolCall.result !== undefined">
+                    <span class="step-details-label">Output</span>
+                    <pre>{{ formatToolPayload(toolCall.result) }}</pre>
+                  </div>
+                </ng-template>
+              </div>
+            </div>
+
+            <!-- Ongoing tool progress -->
+            <div class="tool-progress-row" *ngIf="hasRunningToolCall(message)">
+              <span class="progress-dot"></span>
+              <span class="progress-label">{{ runningToolCallStatusText(message) }}</span>
+            </div>
+
+            <!-- Error bubble -->
+            <div class="error-bubble" *ngIf="message.isError && message.errorData">
+              <div class="error-bubble__header">
+                <fa-icon [icon]="['fas', 'circle-xmark']"></fa-icon>
+                <span>{{ message.errorData.title }}</span>
+              </div>
+              <p class="error-bubble__message">{{ message.errorData.message }}</p>
+              <details class="error-bubble__details" *ngIf="message.errorData.technical">
+                <summary>Détails techniques</summary>
+                <code>{{ message.errorData.technical }}</code>
+              </details>
+            </div>
+
+            <!-- Task badge -->
+            <div class="task-badge" *ngIf="message.isTaskResponse">
+              <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+              Réponse tâche
+            </div>
+
+            <!-- Message text (markdown) -->
+            <div
+              class="assistant-text"
+              *ngIf="message.text && !message.isError"
+              [class.assistant-text--with-steps]="message.toolCalls?.length"
+              [innerHTML]="getSafeHtml(message.text)"
+            ></div>
+
+            <div class="created-files" *ngIf="message.createdFiles?.length">
+              <button
+                type="button"
+                class="created-file"
+                *ngFor="let file of message.createdFiles; trackBy: trackByCreatedFile"
+                (click)="downloadCreatedFile(file)"
+              >
+                <fa-icon [icon]="['fas', 'file-arrow-down']"></fa-icon>
+                <span>{{ file.name }}</span>
+              </button>
+            </div>
+
+          </ng-template>
+
+        </div>
+
+      </ng-container>
+    </ng-container>
+  </div>
+</main>

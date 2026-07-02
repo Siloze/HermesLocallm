@@ -1,0 +1,289 @@
+<div class="meetings-page page-offset">
+  <div class="main-container">
+    <div class="page-header">
+      <div class="page-title">
+        <fa-icon [icon]="['fas', 'clipboard-list']" class="title-icon"></fa-icon>
+        <h1>Meetings</h1>
+        <app-page-help [pageTitle]="'Guide — Meetings'" [sections]="helpSections"></app-page-help>
+      </div>
+      <span class="state-chip" [class.recording]="isRecording">
+        <fa-icon [icon]="['fas', 'circle']"></fa-icon>
+        <span>{{ isRecording ? 'Recording' : 'Ready' }}</span>
+      </span>
+    </div>
+
+    <nav class="page-tabs">
+      <button type="button" [class.active]="isView('home')" (click)="setView('home')">Home</button>
+      <button type="button" [class.active]="isView('record')" (click)="setView('record')">Record</button>
+      <button type="button" [class.active]="isView('upload')" (click)="setView('upload')">Upload</button>
+      <button type="button" [class.active]="isView('library')" (click)="setView('library')">
+        Recordings
+        <span class="tab-count" *ngIf="assets.length">{{ assets.length }}</span>
+      </button>
+    </nav>
+
+    <!-- ═══════ HOME ═══════ -->
+    <section class="view home-view" *ngIf="isView('home')">
+      <div class="home-hero">
+        <h2>Start from one action</h2>
+        <p>Record your meeting, upload an audio file, or open previous recordings.</p>
+      </div>
+
+      <div class="entry-actions">
+        <button class="entry-btn" type="button" (click)="setView('record')">
+          <div class="icon-wrap record">
+            <fa-icon [icon]="['fas', 'circle']"></fa-icon>
+          </div>
+          <div class="entry-text">
+            <strong>Record a meeting</strong>
+            <span>Capture microphone or system audio (Teams, Zoom…).</span>
+          </div>
+        </button>
+
+        <button class="entry-btn" type="button" (click)="setView('upload')">
+          <div class="icon-wrap upload">
+            <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+          </div>
+          <div class="entry-text">
+            <strong>Upload an audio file</strong>
+            <span>Drop existing conference recordings.</span>
+          </div>
+        </button>
+
+        <button class="entry-btn" type="button" (click)="setView('library')">
+          <div class="icon-wrap list">
+            <fa-icon [icon]="['fas', 'file-lines']"></fa-icon>
+          </div>
+          <div class="entry-text">
+            <strong>Open recordings</strong>
+            <span>{{ readyAssetCount }} processed / {{ assets.length }} total.</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ═══════ RECORD ═══════ -->
+    <section class="view record-view" *ngIf="isView('record')">
+      <div class="focus-panel">
+        <span class="panel-label">Enregistrement</span>
+        <h2>Capturer l'audio</h2>
+
+        <!-- Audio source mode selector (only when not recording) -->
+        <div class="record-mode-select" *ngIf="!isRecording">
+          <button
+            class="mode-btn"
+            [class.active]="recordMode === 'mic'"
+            (click)="recordMode = 'mic'"
+            type="button"
+          >
+            <div class="mode-icon">
+              <fa-icon [icon]="['fas', 'microphone']"></fa-icon>
+            </div>
+            <div class="mode-text">
+              <span class="mode-label">Microphone</span>
+              <span class="mode-desc">Votre voix uniquement</span>
+            </div>
+          </button>
+
+          <button
+            class="mode-btn"
+            [class.active]="recordMode === 'mic+system'"
+            (click)="recordMode = 'mic+system'"
+            type="button"
+          >
+            <div class="mode-icon">
+              <fa-icon [icon]="['fas', 'desktop']"></fa-icon>
+            </div>
+            <div class="mode-text">
+              <span class="mode-label">Micro + Son PC</span>
+              <span class="mode-desc">Teams, Zoom, Meet…</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Hint for system audio mode -->
+        <div class="record-mode-hint" *ngIf="recordMode === 'mic+system' && !isRecording">
+          <fa-icon [icon]="['fas', 'info-circle']"></fa-icon>
+          <span>
+            Le navigateur vous demandera de choisir une fenêtre ou un onglet.
+            Sélectionnez l'application de visioconférence et cochez
+            <strong>"Partager le son"</strong> pour capturer l'audio du meeting.
+          </span>
+        </div>
+
+        <button class="record-cta" type="button" [class.active]="isRecording" (click)="toggleRecording()">
+          <fa-icon [icon]="['fas', isRecording ? 'stop' : 'circle']"></fa-icon>
+          <span>{{ isRecording ? 'Arrêter l\'enregistrement' : 'Démarrer l\'enregistrement' }}</span>
+        </button>
+
+        <div class="timer">{{ recordingTimeLabel }}</div>
+
+        <div class="record-foot">
+          <button type="button" class="ghost-btn" [disabled]="!assets.length" (click)="setView('library')">
+            Voir les enregistrements
+          </button>
+          <span>{{ assets.length }} sauvegardé(s)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ UPLOAD ═══════ -->
+    <section class="view upload-view" *ngIf="isView('upload')">
+      <div
+        class="dropzone"
+        [class.drag-over]="isDragOver"
+        (drop)="onDrop($event)"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+      >
+        <div class="dropzone-inner">
+          <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+          <h2>Upload conference audio</h2>
+          <p>Drag and drop files here, or choose files manually.</p>
+          <button class="primary-btn" type="button" (click)="openAudioPicker()">Choose files</button>
+          <input #audioInput type="file" accept="audio/*" multiple (change)="onAudioPicked($event)" />
+        </div>
+      </div>
+
+      <div class="upload-footer">
+        <span>{{ assets.length }} file(s) in queue</span>
+        <button class="ghost-btn" type="button" [disabled]="!assets.length" (click)="setView('library')">
+          Open recordings
+        </button>
+      </div>
+    </section>
+
+    <!-- ═══════ LIBRARY ═══════ -->
+    <section class="view library-view" *ngIf="isView('library')">
+      <div class="library-grid">
+        <aside class="library-list">
+          <div class="list-head">
+            <h2>My recordings</h2>
+            <button class="ghost-btn small" type="button" (click)="setView('upload')">
+              <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div class="empty-list" *ngIf="!assets.length">
+            <fa-icon [icon]="['fas', 'file']"></fa-icon>
+            <p>No recording yet.</p>
+          </div>
+
+          <ul class="asset-list" *ngIf="assets.length">
+            <li
+              *ngFor="let asset of assets; trackBy: trackByAsset"
+              [class.selected]="asset.id === selectedAssetId"
+              (click)="selectAsset(asset.id)"
+            >
+              <div class="asset-row-top">
+                <strong>{{ asset.name }}</strong>
+                <span class="asset-type" [class.recording]="asset.source === 'recording'">{{ asset.source }}</span>
+              </div>
+              <div class="asset-meta">
+                <span>{{ asset.durationLabel }}</span>
+                <span>{{ asset.sizeLabel }}</span>
+                <span [class.status-error]="asset.status === 'error'" [title]="asset.errorMessage || ''">{{ asset.status }}</span>
+              </div>
+            </li>
+          </ul>
+        </aside>
+
+        <section class="library-detail" *ngIf="selectedAsset; else noSelectedAsset">
+          <div class="detail-head">
+            <div>
+              <span class="panel-label">Selected audio</span>
+              <h2>{{ selectedAsset.name }}</h2>
+            </div>
+            <button type="button" class="icon-btn" (click)="removeAsset(selectedAsset.id)">
+              <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            </button>
+          </div>
+
+          <div class="pipeline-controls">
+            <label class="switch-control">
+              <span>Speaker split</span>
+              <input type="checkbox" [(ngModel)]="diarizationEnabled" />
+              <span class="switch-ui"><span class="switch-thumb"></span></span>
+            </label>
+
+            <button class="primary-btn" type="button" (click)="runPipelinePlaceholder()" [disabled]="isRunningPipeline">
+              <fa-icon [icon]="['fas', isRunningPipeline ? 'circle-notch' : 'arrow-right']" [animation]="isRunningPipeline ? 'spin' : undefined"></fa-icon>
+              <span>{{ isRunningPipeline ? 'Processing...' : 'Generate transcript' }}</span>
+            </button>
+          </div>
+
+          <div class="speakers-editor" *ngIf="speakerIds.length">
+            <h3>Speaker names</h3>
+            <div class="speaker-row" *ngFor="let speakerId of speakerIds; trackBy: trackBySpeaker">
+              <span class="speaker-default">{{ defaultSpeakerName(speakerId) }}</span>
+              <input type="text" [(ngModel)]="speakerNames[speakerId]" [placeholder]="defaultSpeakerName(speakerId)" />
+            </div>
+          </div>
+
+          <!-- Transcript -->
+          <div class="transcript-output" *ngIf="transcriptBlocks.length; else noTranscript">
+            <div class="line" *ngFor="let block of transcriptBlocks">
+              <div class="line-top">
+                <span class="speaker">{{ getSpeakerName(block.speakerId) }}</span>
+                <span class="time">{{ block.timecode }}</span>
+              </div>
+              <p>{{ block.text }}</p>
+            </div>
+          </div>
+          <ng-template #noTranscript>
+            <div class="empty-detail">
+              <fa-icon [icon]="['fas', 'file-lines']"></fa-icon>
+              <p>{{ hasRunOnce ? 'No transcript for this file yet.' : 'Generate transcript to see result.' }}</p>
+            </div>
+          </ng-template>
+
+          <!-- Summary -->
+          <div class="summary-panel" *ngIf="summaryPreview">
+            <div class="summary-head">
+              <h3>Summary preview</h3>
+              <button class="ghost-btn small" type="button" (click)="saveSummaryTxt()">
+                <fa-icon [icon]="['fas', 'floppy-disk']"></fa-icon>
+                <span>Save .txt</span>
+              </button>
+            </div>
+            <pre>{{ summaryPreview }}</pre>
+          </div>
+
+          <!-- ─── Send to Documents panel ─── -->
+          <div class="send-to-docs-panel" *ngIf="transcriptBlocks.length">
+            <div class="send-to-docs-info">
+              <fa-icon [icon]="['fas', 'wand-magic-sparkles']" class="docs-info-icon"></fa-icon>
+              <div>
+                <strong>Manipuler la transcription avec l'IA</strong>
+                <p>
+                  Envoyez cette transcription vers <strong>Documents</strong> pour la résumer,
+                  l'interroger, en extraire des données ou la traduire — directement dans la base de
+                  connaissance, avec historique de versions.
+                </p>
+              </div>
+            </div>
+            <div class="send-to-docs-actions">
+              <button class="ghost-btn" type="button" (click)="saveTranscriptTxt()">
+                <fa-icon [icon]="['fas', 'floppy-disk']"></fa-icon>
+                Télécharger .txt
+              </button>
+              <button class="primary-btn send-docs-btn" type="button" (click)="sendToDocuments()">
+                <fa-icon [icon]="['fas', 'folder-open']"></fa-icon>
+                Envoyer vers Documents
+              </button>
+            </div>
+          </div>
+
+        </section>
+
+        <ng-template #noSelectedAsset>
+          <section class="library-detail empty-detail">
+            <fa-icon [icon]="['fas', 'file-lines']"></fa-icon>
+            <p>Select a recording to view details.</p>
+          </section>
+        </ng-template>
+      </div>
+    </section>
+  </div>
+</div>

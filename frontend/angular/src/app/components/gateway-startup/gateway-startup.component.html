@@ -1,0 +1,27 @@
+<div class="gateway-startup">
+  <div class="gateway-startup__card">
+    <div class="gateway-startup__badge">
+      <fa-icon
+        [icon]="['fas', canRetry ? 'triangle-exclamation' : 'circle-notch']"
+        [animation]="canRetry ? undefined : 'spin'">
+      </fa-icon>
+      <span>{{ canRetry ? 'Intervention requise' : (isRecovering ? 'Relance' : 'Démarrage') }}</span>
+    </div>
+    <p class="gateway-startup__line">
+      {{ startupLine }}
+      <span class="gateway-startup__dots" aria-hidden="true">
+        <span>.</span><span>.</span><span>.</span>
+      </span>
+    </p>
+    <p class="gateway-startup__detail" *ngIf="status?.detail && !canRetry">
+      {{ status?.detail }}
+    </p>
+    <div class="gateway-startup__failure" *ngIf="canRetry">
+      <p class="gateway-startup__failure-title">Le runtime ne s’est pas lancé correctement.</p>
+      <p class="gateway-startup__failure-detail">{{ failureMessage }}</p>
+      <button type="button" class="gateway-startup__retry" (click)="retry()">
+        Relancer le runtime
+      </button>
+    </div>
+  </div>
+</div>

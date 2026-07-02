@@ -1,0 +1,42 @@
+@import 'src/app/components/shared/styles/widget-base';
+
+.cw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cw-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid $border-color;
+  cursor: pointer;
+  transition: color 0.12s;
+
+  &:first-child { border-top: 1px solid $border-color; }
+
+  &:hover .cw-title {
+    color: $primary;
+  }
+}
+
+.cw-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: $text-primary;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.12s;
+}
+
+.cw-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: $text-muted;
+}

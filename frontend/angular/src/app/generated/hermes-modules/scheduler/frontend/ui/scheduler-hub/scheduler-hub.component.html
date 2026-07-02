@@ -1,0 +1,166 @@
+<div
+  class="scheduler-page"
+  [class.scheduler-page--focused]="!!selectedTaskId"
+  [style.--mouse-x]="mouseX"
+  [style.--mouse-y]="mouseY"
+>
+  <app-scheduler-drawers
+    [historyDrawerOpen]="historyDrawerOpen"
+    [upcomingDrawerOpen]="upcomingDrawerOpen"
+    [isLoadingHistory]="isLoadingHistory"
+    [recentRuns]="recentRuns"
+    [runningTaskEntries]="runningTaskEntries"
+    [upcomingTaskEntries]="upcomingTaskEntries"
+    [selectedTaskId]="selectedTaskId"
+    [getRunStatusLabel]="getRunStatusLabel.bind(this)"
+    [getRunStatusClass]="getRunStatusClass.bind(this)"
+    [formatRunLabel]="formatRunLabel.bind(this)"
+    [getScheduleDescription]="getScheduleDescription.bind(this)"
+    [formatNextRun]="formatNextRun.bind(this)"
+    (close)="closeDrawers()"
+    (historyRunSelected)="openHistoryForRun($event)"
+    (runningTaskSelected)="openTaskFromEntry($event)"
+    (upcomingTaskSelected)="openUpcomingTaskFromEntry($event)"
+  ></app-scheduler-drawers>
+
+  <header class="scheduler-topbar">
+    <div class="scheduler-toolbar">
+      <div class="scheduler-toolbar__left">
+        <button
+          *ngIf="!historyDrawerOpen"
+          class="scheduler-drawer-toggle scheduler-drawer-toggle--left"
+          type="button"
+          (click)="toggleHistoryDrawer()"
+          [attr.aria-expanded]="historyDrawerOpen"
+          title="Ouvrir l'historique"
+        >
+          <fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon>
+          <span>Historique</span>
+        </button>
+      </div>
+
+      <!-- <div class="scheduler-toolbar__title">
+        <span class="scheduler-toolbar__kicker">Planification</span>
+        <span class="scheduler-toolbar__name">Scheduler</span>
+      </div> -->
+
+      <div class="scheduler-drawer-right-group">
+        <button
+          *ngIf="!!selectedTaskId && !upcomingDrawerOpen"
+          class="scheduler-drawer-toggle scheduler-drawer-toggle--new"
+          type="button"
+          (click)="clearSelectedTask()"
+          title="Nouvelle tâche"
+        >
+          <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+          <span>Nouvelle tâche</span>
+        </button>
+        <button
+          class="scheduler-drawer-toggle scheduler-drawer-toggle--right"
+          type="button"
+          (click)="toggleUpcomingDrawer()"
+          [attr.aria-expanded]="upcomingDrawerOpen"
+          title="Ouvrir les exécutions"
+        >
+          <span>Exécutions</span>
+          <fa-icon [icon]="['fas', upcomingDrawerOpen ? 'xmark' : 'calendar-days']"></fa-icon>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="scheduler-workspace">
+    <ng-container *ngIf="!getSelectedTask(); else focusState">
+      <app-scheduler-composer
+        class="scheduler-landing-host"
+        [composerData]="composerData"
+        [composerMode]="composerMode"
+        [isSavingTask]="isSavingTask"
+        [createTaskError]="createTaskError"
+        [showCronHelper]="showCronHelper"
+        [cronPresets]="scheduledTasksService.cronPresets"
+        [intervalPresets]="scheduledTasksService.intervalPresets"
+        (configure)="openPromptTaskModal()"
+        (runNow)="runTaskFromComposer()"
+      ></app-scheduler-composer>
+    </ng-container>
+
+    <ng-template #focusState>
+      <ng-container *ngIf="getSelectedTask() as focusedTask">
+        <header class="scheduler-focused-task-title">
+          <h2>{{ focusedTask.name }}</h2>
+        </header>
+
+        <app-scheduler-journal
+          [task]="focusedTask"
+          [isUpcomingState]="isUpcomingState()"
+          [journalSlideDir]="journalSlideDir"
+          [journalIndex]="journalIndex"
+          [journalRuns]="getJournalRuns()"
+          [leftPeekRun]="getLeftPeekRun()"
+          [rightPeekContent]="getRightPeekContent()"
+          [canJournalGoBack]="canJournalGoBack()"
+          [canJournalGoForward]="canJournalGoForward()"
+          [selectedTaskStatus]="selectedTaskStatus"
+          [selectedTaskContextLoading]="selectedTaskContextLoading"
+          [selectedTaskContextError]="selectedTaskContextError"
+          [selectedTaskChain]="selectedTaskChain"
+          [selectedTaskCurrentAgentPrompt]="selectedTaskCurrentAgentPrompt"
+          [selectedTaskFinalMessage]="selectedTaskFinalMessage"
+          [selectedTaskFinalMessageHtml]="renderMarkdown(selectedTaskFinalMessage)"
+          [selectedTaskSummary]="selectedTaskSummary"
+          [selectedTaskContract]="selectedTaskContract"
+          [selectedTaskStartedAt]="selectedTaskStartedAt"
+          [selectedTaskFinishedAt]="selectedTaskFinishedAt"
+          [selectedTaskDurationMs]="selectedTaskDurationMs"
+          [selectedTaskContractView]="{
+            contract: selectedTaskContract,
+            statusLabel: getSelectedTaskContractStatusLabel(),
+            statusTone: getSelectedTaskContractSuccessTone()
+          }"
+          [countdownText]="countdownText"
+          [timerParts]="timerParts"
+          [getRunStatusLabel]="getRunStatusLabel"
+          [formatRunLabel]="formatRunLabel"
+          [formatSelectedTaskTimestamp]="formatSelectedTaskTimestamp"
+          [formatDuration]="formatDuration"
+          [getScheduleDescription]="getScheduleDescription.bind(this)"
+          [renderMarkdown]="renderMarkdown.bind(this)"
+          [showHistoryButton]="!historyDrawerOpen"
+          (goBack)="journalGoBack()"
+          (goForward)="journalGoForward()"
+          (editTask)="openEditTaskModal($event)"
+          (viewHistory)="viewTaskHistory($event)"
+          (deleteTask)="confirmDeleteTask($event)"
+          (downloadCreatedFile)="downloadCreatedContractFile($event)"
+        ></app-scheduler-journal>
+      </ng-container>
+    </ng-template>
+  </main>
+
+  <app-scheduled-task-modal
+    *ngIf="showTaskModal"
+    [task]="taskToEdit"
+    [preset]="taskPreset"
+    [hideMessageField]="true"
+    (close)="closeTaskModal()"
+    (saved)="onTaskSaved($event)"
+  ></app-scheduled-task-modal>
+
+  <app-task-history-modal
+    *ngIf="showTaskHistoryModal && taskForHistory"
+    [task]="taskForHistory"
+    (close)="closeTaskHistoryModal()"
+  ></app-task-history-modal>
+
+  <div class="modal-overlay" *ngIf="showDeleteTaskModal" (click)="cancelDeleteTask()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <h3>Supprimer cette tâche ?</h3>
+      <p>« {{ taskToDelete?.name }} » sera définitivement supprimée.</p>
+      <div class="modal-actions">
+        <button class="btn-sm" (click)="cancelDeleteTask()">Annuler</button>
+        <button class="btn-sm btn-sm--danger" (click)="deleteTask()">Supprimer</button>
+      </div>
+    </div>
+  </div>
+</div>

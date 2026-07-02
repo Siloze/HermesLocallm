@@ -1,0 +1,51 @@
+<section class="scheduler-landing task-composer">
+  <p class="scheduler-kicker">Créer une tache</p>
+  <h1 class="scheduler-landing__title">Que dois-je faire ?</h1>
+  <p class="scheduler-landing__subtitle">
+    Ecrivez votre demande en plusieurs étapes, et transformez la en tâche. Plus vous détaillez votre demande, plus la tâche sera performante.
+  </p>
+
+  <div class="scheduler-landing__prompt">
+    <label class="scheduler-field-label" for="scheduler-prompt">
+      <fa-icon [icon]="['fas', 'comment-dots']"></fa-icon>
+      Mission
+    </label>
+    <textarea
+      id="scheduler-prompt"
+      [(ngModel)]="composerData.message"
+      class="scheduler-prompt"
+      rows="6"
+      placeholder="Ex : Résume mes emails urgents et prépare une liste d'actions prioritaires."
+    ></textarea>
+
+    <div class="scheduler-landing__actions">
+      <button
+        type="button"
+        class="scheduler-cta scheduler-cta--configure"
+        (click)="configure.emit()"
+        [disabled]="!composerData.message.trim() || isSavingTask"
+      >
+        <fa-icon [icon]="['fas', isSavingTask ? 'circle-notch' : 'wand-magic-sparkles']" [animation]="isSavingTask ? 'spin' : undefined"></fa-icon>
+        {{ isSavingTask ? 'Préparation…' : 'Configurer la tâche' }}
+      </button>
+      <button
+        type="button"
+        class="scheduler-cta scheduler-cta--run"
+        (click)="runNow.emit()"
+        [disabled]="!composerData.message.trim() || isSavingTask"
+      >
+        <fa-icon [icon]="['fas', isSavingTask ? 'circle-notch' : 'play']" [animation]="isSavingTask ? 'spin' : undefined"></fa-icon>
+        {{ isSavingTask ? 'Lancement…' : 'Exécuter maintenant' }}
+      </button>
+    </div>
+
+    <p class="scheduler-landing__hint">
+      L'historique d'execution s'ouvre à gauche, les prochaines et les tâches en cours à droite.
+    </p>
+
+    <div class="scheduler-landing__error" *ngIf="createTaskError">
+      <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+      <span>{{ createTaskError }}</span>
+    </div>
+  </div>
+</section>

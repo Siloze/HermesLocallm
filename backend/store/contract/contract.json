@@ -1,0 +1,252 @@
+{
+  "runtime": {
+    "engine": "hermes-agent",
+    "mode": "one_profile_per_user",
+    "api": "openai-compatible"
+  },
+  "skills": {
+    "opencode": {
+      "identifier": "locallm/opencode",
+      "bundle_path": "opencode",
+      "type": "coding-agent",
+      "providers": [
+        "opencode"
+      ]
+    },
+    "ocr-documents": {
+      "identifier": "local/productivity/ocr-documents",
+      "bundle_path": "ocr-documents",
+      "type": "document-extraction",
+      "providers": [
+        "pymupdf",
+        "pdfplumber",
+        "marker"
+      ]
+    },
+    "docx": {
+      "identifier": "local/productivity/docx",
+      "bundle_path": "docx",
+      "type": "document",
+      "providers": [
+        "docx",
+        "python-docx",
+        "pandoc",
+        "libreoffice"
+      ]
+    },
+    "pdf": {
+      "identifier": "local/productivity/pdf",
+      "bundle_path": "pdf",
+      "type": "document",
+      "providers": [
+        "pymupdf",
+        "pdfplumber",
+        "pypdf",
+        "libreoffice"
+      ]
+    },
+    "xlsx": {
+      "identifier": "local/productivity/xlsx",
+      "bundle_path": "xlsx",
+      "type": "spreadsheet",
+      "providers": [
+        "openpyxl",
+        "pandas",
+        "libreoffice"
+      ]
+    },
+    "powerpoint": {
+      "identifier": "official/productivity/powerpoint",
+      "bundle_path": "productivity/powerpoint",
+      "type": "presentation",
+      "providers": [
+        "pptx",
+        "python-pptx",
+        "libreoffice"
+      ]
+    },
+    "google-workspace": {
+      "identifier": "official/productivity/google-workspace",
+      "bundle_path": "google-workspace",
+      "type": "google-workspace",
+      "providers": [
+        "gmail",
+        "google-calendar",
+        "drive",
+        "contacts",
+        "sheets",
+        "docs"
+      ]
+    },
+    "watchers": {
+      "identifier": "official/devops/watchers",
+      "bundle_path": "devops/watchers",
+      "type": "automation",
+      "providers": [
+        "rss",
+        "json",
+        "github"
+      ]
+    }
+  },
+  "modules": {
+    "chat": {
+      "path": "store/src/modules/chat",
+      "skills": [
+        "google-workspace"
+      ],
+      "handlers": [
+        "google-workspace"
+      ],
+      "runtime": {
+        "toolsets": [
+          "web",
+          "terminal",
+          "skills",
+          "todo",
+          "memory",
+          "session_search",
+          "cronjob"
+        ]
+      }
+    },
+    "documents": {
+      "path": "store/src/modules/documents",
+      "skills": [
+        "docx",
+        "pdf",
+        "xlsx",
+        "opencode",
+        "ocr-documents",
+        "powerpoint"
+      ],
+      "handlers": [
+        "pdf",
+        "docx",
+        "xlsx",
+        "powerpoint",
+        "plain-text"
+      ],
+      "runtime": {
+        "toolsets": [
+          "web",
+          "opencode",
+          "skills",
+          "todo",
+          "memory",
+          "session_search"
+        ]
+      }
+    },
+    "research": {
+      "path": "store/src/modules/research",
+      "skills": [],
+      "handlers": [],
+      "runtime": {
+        "toolsets": [
+          "web",
+          "memory",
+          "session_search"
+        ]
+      }
+    },
+    "rss": {
+      "path": "store/src/modules/rss",
+      "skills": [
+        "watchers"
+      ],
+      "handlers": [],
+      "runtime": {
+        "toolsets": [
+          "web",
+          "skills",
+          "todo",
+          "memory",
+          "session_search",
+          "cronjob"
+        ]
+      }
+    },
+    "browser": {
+      "path": "store/src/modules/browser",
+      "skills": [],
+      "handlers": [],
+      "runtime": {
+        "toolsets": [
+          "web",
+          "browser",
+          "vision",
+          "skills",
+          "todo",
+          "memory",
+          "session_search"
+        ]
+      }
+    },
+    "scheduler": {
+      "path": "store/src/modules/scheduler",
+      "skills": [],
+      "handlers": []
+    },
+    "email": {
+      "path": "store/src/modules/email",
+      "skills": [
+        "google-workspace"
+      ],
+      "handlers": [
+        "google-workspace",
+        "microsoft-365-direct"
+      ],
+      "runtime": {
+        "toolsets": [
+          "terminal",
+          "skills",
+          "todo",
+          "memory",
+          "session_search"
+        ]
+      },
+      "instructions": "Use configured Hermes email integrations for mailbox questions. For requests about the user's mailbox, discover the relevant runtime capability with Hermes-native skill tools when needed: call skills_list() without a category filter, then load the relevant skill with skill_view before running terminal commands. Prefer account/workspace integrations over guessed local mail CLI commands when both are available. Read/search the mailbox before answering. Do not answer mailbox questions with generic advice unless mailbox access is unavailable, and do not invent account data."
+    },
+    "calendar": {
+      "path": "store/src/modules/calendar",
+      "skills": [
+        "google-workspace"
+      ],
+      "handlers": [
+        "google-workspace",
+        "microsoft-365-direct"
+      ],
+      "runtime": {
+        "toolsets": [
+          "terminal",
+          "skills",
+          "todo",
+          "memory",
+          "session_search"
+        ]
+      },
+      "instructions": "Use configured Hermes calendar integrations for agenda questions. For requests about the user's calendar, discover the relevant runtime capability with Hermes-native skill tools when needed: call skills_list() without a category filter, then load the relevant skill with skill_view before running terminal commands. Prefer account/workspace integrations over guessed local calendar CLI commands when both are available. Read/search calendar events before answering. Do not answer calendar questions with generic advice unless calendar access is unavailable, and do not invent event data."
+    },
+    "knowledge": {
+      "path": "store/src/modules/knowledge",
+      "skills": [
+        "google-workspace"
+      ],
+      "handlers": [
+        "google-workspace",
+        "microsoft-365-direct"
+      ]
+    },
+    "meetings": {
+      "path": "store/src/modules/meetings",
+      "skills": [],
+      "handlers": []
+    },
+    "dashboard": {
+      "path": "store/src/modules/dashboard",
+      "skills": [],
+      "handlers": []
+    }
+  }
+}

@@ -1,0 +1,376 @@
+$primary:        var(--color-primary);
+$primary-dark:   var(--color-primary-600);
+$text-primary:   var(--color-text-primary);
+$text-secondary: var(--color-text-secondary);
+$text-muted:     var(--color-text-muted);
+$border:         var(--color-border);
+$bg-card:        var(--color-background-card);
+$bg-soft:        var(--color-background-soft);
+$danger:         var(--color-danger);
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+  padding: 20px;
+  animation: fadeIn 0.15s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.modal {
+  background: $bg-card;
+  border: 1px solid $border;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.16);
+  animation: scaleIn 0.18s ease;
+}
+
+.modal--compact {
+  max-width: 500px;
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.96) translateY(-6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 20px 0;
+}
+
+.modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: $primary;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: $text-primary;
+    letter-spacing: -0.02em;
+  }
+
+  fa-icon { font-size: 15px; }
+}
+
+.close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 120ms ease;
+
+  &:hover {
+    background: $bg-soft;
+    border-color: $border;
+    color: $text-primary;
+  }
+}
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.modal-body--compact {
+  gap: 20px;
+  padding-top: 24px;
+}
+
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &--hero .form-textarea {
+    min-height: 100px;
+    font-size: 13.5px;
+    resize: vertical;
+    background: $bg-soft;
+  }
+}
+
+.modal--compact .form-section {
+  gap: 10px;
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: $text-secondary;
+
+  fa-icon { font-size: 11px; color: $primary; }
+}
+
+.form-input,
+.form-textarea,
+.form-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  color: $text-primary;
+  background: $bg-card;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+  box-sizing: border-box;
+
+  &::placeholder { color: $text-muted; }
+
+  &:focus {
+    outline: none;
+    border-color: $primary;
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.1);
+  }
+}
+
+.form-textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.form-hint {
+  font-size: 11.5px;
+  color: $text-muted;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.sched-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.sched-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: $bg-card;
+  color: $text-secondary;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 120ms ease;
+
+  fa-icon { font-size: 12px; }
+
+  &:hover {
+    border-color: rgba(var(--color-primary-rgb), 0.3);
+    color: $text-primary;
+    background: $bg-soft;
+  }
+
+  &.active {
+    border-color: rgba(var(--color-primary-rgb), 0.4);
+    background: rgba(var(--color-primary-rgb), 0.08);
+    color: $primary;
+  }
+}
+
+.sched-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: $bg-soft;
+}
+
+.modal--compact .sched-config {
+  padding: 16px;
+  border-radius: 10px;
+}
+
+.interval-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.interval-chip {
+  padding: 6px 12px;
+  border: 1px solid $border;
+  border-radius: 999px;
+  background: $bg-card;
+  color: $text-secondary;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 120ms ease;
+
+  &:hover { border-color: rgba(var(--color-primary-rgb), 0.3); color: $text-primary; }
+
+  &.active {
+    border-color: rgba(var(--color-primary-rgb), 0.4);
+    background: rgba(var(--color-primary-rgb), 0.08);
+    color: $primary;
+  }
+}
+
+.cron-row {
+  display: flex;
+  gap: 8px;
+}
+
+.cron-input {
+  flex: 1;
+}
+
+.cron-help-btn {
+  width: 40px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: $bg-card;
+  color: $text-secondary;
+  cursor: pointer;
+
+  &.active,
+  &:hover {
+    color: $primary;
+    border-color: rgba(var(--color-primary-rgb), 0.4);
+  }
+}
+
+.cron-presets {
+  display: grid;
+  gap: 8px;
+}
+
+.cron-preset {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid $border;
+  border-radius: 8px;
+  background: $bg-card;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cron-preset__label {
+  color: $text-secondary;
+}
+
+.cron-preset__val {
+  color: $text-primary;
+}
+
+.tz-row {
+  display: grid;
+  gap: 6px;
+}
+
+.tz-label {
+  font-size: 12px;
+  color: $text-secondary;
+}
+
+.advanced-section {
+  border: 1px solid $border;
+  border-radius: 10px;
+  background: $bg-card;
+}
+
+.advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-weight: 600;
+  color: $text-secondary;
+}
+
+.adv-chevron {
+  margin-left: auto;
+}
+
+.advanced-body {
+  display: grid;
+  gap: 14px;
+  padding: 0 14px 14px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggle-label {
+  color: $text-secondary;
+}
+
+.form-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: $danger;
+  font-size: 12.5px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 20px 20px;
+}
+
+.btn-ghost,
+.btn-primary {
+  border-radius: 10px;
+  padding: 10px 14px;
+  border: 1px solid $border;
+  cursor: pointer;
+}
+
+.btn-ghost {
+  background: $bg-card;
+  color: $text-secondary;
+}
+
+.btn-primary {
+  background: $primary;
+  color: white;
+  border-color: $primary;
+}

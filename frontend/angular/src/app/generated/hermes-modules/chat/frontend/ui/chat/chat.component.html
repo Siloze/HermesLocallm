@@ -1,0 +1,197 @@
+<div
+  class="chat-page"
+  [class.chat-page--sessions-open]="isSessionsPanelOpen"
+  [style.--mouse-x]="mouseX"
+  [style.--mouse-y]="mouseY"
+>
+  <div class="chat-sessions-backdrop" *ngIf="isSessionsPanelOpen" (click)="closeSessionsPanel()"></div>
+
+  <!-- ── Left panel: Conversations ─────────────────────────── -->
+  <div class="chat-sessions-panel" [class.chat-sessions-panel--open]="isSessionsPanelOpen">
+    <div class="sessions-panel-header">
+      <div class="sessions-panel-meta">
+        <span class="sessions-panel-kicker">Chat</span>
+        <h2 class="sessions-panel-title">Conversations</h2>
+      </div>
+      <div class="sessions-panel-actions">
+        <button class="panel-icon-btn" type="button" (click)="createNewConversationFromMenu()" title="Nouvelle conversation">
+          <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+        </button>
+        <button class="panel-icon-btn" type="button" (click)="closeSessionsPanel()" title="Fermer">
+          <fa-icon [icon]="['fas', 'chevron-left']"></fa-icon>
+        </button>
+      </div>
+    </div>
+
+    <ng-container *ngIf="(conversations$ | async) as conversations">
+    <ng-container *ngIf="{ currentId: (currentConversationId$ | async) } as vm">
+        <!-- Status badge -->
+        <div class="sessions-status-row">
+          <div class="status-badge" [class.status-badge--busy]="isLoading">
+            <span class="status-dot-sm" [class.status-dot-sm--pulse]="isLoading"></span>
+            <span>{{ (runtimeStatus$ | async) || 'Ready' }}</span>
+          </div>
+        </div>
+
+        <!-- Conversations list -->
+        <div class="sessions-list">
+          <div
+            *ngFor="let conv of getConversationMenuItems(conversations)"
+            class="session-item"
+            role="button"
+            tabindex="0"
+            [class.active]="!isPlaceholderConversation(conv) && conv.id === vm.currentId"
+            (click)="selectConversationFromMenu(conv)"
+            (keydown.enter)="handleConversationItemKeydown($event, conv)"
+            (keydown.space)="handleConversationItemKeydown($event, conv)"
+          >
+            <div class="session-item-body">
+              <p class="session-item-title">
+                {{ isPlaceholderConversation(conv)
+                  ? (conv.title || 'Nouveau chat')
+                  : formatConversationTitle(conv) }}
+              </p>
+              <p class="session-item-meta" *ngIf="conv.updated_at && !isPlaceholderConversation(conv)">
+                {{ formatConversationDate(conv.updated_at) }}
+              </p>
+            </div>
+            <div class="session-item-actions" *ngIf="!isPlaceholderConversation(conv)">
+              <button
+                class="session-action-btn"
+                type="button"
+                (click)="renameConversationFromMenu($event, conv)"
+                title="Renommer"
+              >
+                <fa-icon [icon]="['fas', 'pen']"></fa-icon>
+              </button>
+              <button
+                class="session-action-btn danger"
+                type="button"
+                (click)="deleteConversationFromMenu($event, conv)"
+                title="Supprimer"
+              >
+                <fa-icon [icon]="['fas', 'trash']"></fa-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </ng-container>
+  </div>
+
+  <!-- ── Right: Chat workspace ──────────────────────────────── -->
+  <div class="chat-workspace">
+    <ng-container *ngIf="(conversations$ | async) as conversations">
+      <ng-container *ngIf="(messages$ | async) as messages">
+        <ng-container *ngIf="{
+          currentId: (currentConversationId$ | async),
+          activeTurnId: (chatService.activeTurnId$ | async),
+          runtimeStatus: (runtimeStatus$ | async)
+        } as vm">
+          <ng-container *ngIf="isLandingMode(messages); else chatMode">
+            <section class="chat-landing">
+              <div class="chat-workspace__topbar">
+                <button
+                  class="chat-sessions-toggle chat-sessions-toggle--inline"
+                  type="button"
+                  (click)="toggleSessionsPanel()"
+                  [attr.aria-expanded]="isSessionsPanelOpen"
+                  title="Ouvrir les conversations"
+                >
+                  <fa-icon [icon]="['fas', isSessionsPanelOpen ? 'xmark' : 'comments']"></fa-icon>
+                </button>
+              </div>
+              <div class="chat-landing__card">
+                <p class="chat-landing__eyebrow">Simple discussion</p>
+                <h2 class="chat-landing__title">Que puis-je faire pour vous, {{ welcomeName }} ?</h2>
+                <p class="chat-landing__subtitle">
+                  Formulez votre demande. Cet assistant est la pour répondre à vos questions.
+                </p>
+
+                <div class="chat-landing__actions">
+                  <button
+                    class="landing-btn landing-btn--primary"
+                    type="button"
+                    *ngIf="hasConversationHistory(conversations, vm.currentId)"
+                    (click)="loadConversationHistory(vm.currentId)"
+                  >
+                    Charger l'historique
+                  </button>
+                </div>
+
+                <div class="chat-landing__composer">
+                  <app-chat-input
+                    [isLoading]="isLoading"
+                    [isLocked]="isComposerLocked()"
+                    [lockMessage]="subagentLockMessage()"
+                    (send)="sendMessage($event)"
+                    (cancel)="cancelQuery()"
+                  ></app-chat-input>
+                </div>
+              </div>
+            </section>
+          </ng-container>
+
+          <ng-template #chatMode>
+            <div class="chat-workspace__topbar">
+              <button
+                class="chat-sessions-toggle chat-sessions-toggle--inline"
+                type="button"
+                (click)="toggleSessionsPanel()"
+                [attr.aria-expanded]="isSessionsPanelOpen"
+                title="Ouvrir les conversations"
+              >
+                <fa-icon [icon]="['fas', isSessionsPanelOpen ? 'xmark' : 'comments']"></fa-icon>
+              </button>
+              <div class="chat-workspace__title chat-workspace__title--centered">
+                <span class="chat-workspace__kicker">Mes conversations</span>
+                <h1>{{ getConversationLabel(conversations, vm.currentId) }}</h1>
+              </div>
+              <span class="chat-workspace__topbar-spacer" aria-hidden="true"></span>
+            </div>
+
+            <div class="chat-thread">
+              <ng-container *ngIf="messages.length === 0 && !isLoading">
+                <ng-container *ngIf="!isHistoryLoaded || vm.runtimeStatus !== 'Loading...'; else historyLoadingState">
+                  <div class="chat-empty chat-empty--subtle">
+                    <div class="chat-empty-icon">
+                      <fa-icon [icon]="['fas', 'comment-dots']"></fa-icon>
+                    </div>
+                    <p class="chat-empty-text">Aucun message pour cette conversation.</p>
+                    <p class="chat-empty-sub">Envoyez un nouveau message si vous voulez démarrer ici.</p>
+                  </div>
+                </ng-container>
+                <ng-template #historyLoadingState>
+                  <div class="chat-empty chat-empty--subtle chat-empty--loading">
+                    <div class="chat-empty-icon">
+                      <fa-icon [icon]="['fas', 'circle-notch']" [animation]="'spin'"></fa-icon>
+                    </div>
+                    <p class="chat-empty-text">Chargement de l'historique…</p>
+                    <p class="chat-empty-sub">On remet la conversation en contexte.</p>
+                  </div>
+                </ng-template>
+              </ng-container>
+
+              <app-chat-messages
+                [messages$]="messages$"
+                [subtleHistory]="isHistoryLoaded"
+                [activeTurnId]="vm.activeTurnId"
+              ></app-chat-messages>
+            </div>
+
+            <div class="chat-workspace__composer">
+              <app-chat-input
+                [isLoading]="isLoading"
+                [isLocked]="isComposerLocked()"
+                [lockMessage]="subagentLockMessage()"
+                (send)="sendMessage($event)"
+                (cancel)="cancelQuery()"
+              ></app-chat-input>
+            </div>
+          </ng-template>
+        </ng-container>
+      </ng-container>
+    </ng-container>
+  </div>
+
+</div>

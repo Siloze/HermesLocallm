@@ -1,0 +1,27 @@
+<div class="widget conversations-widget">
+
+  <div class="widget-header">
+    <div class="widget-title">
+      <fa-icon [icon]="['fas', 'message']"></fa-icon>
+      <h3>Conversations IA</h3>
+    </div>
+    <a class="widget-link" routerLink="/chat">Voir tout &rarr;</a>
+  </div>
+
+  <div class="widget-content">
+
+    <ul class="cw-list" *ngIf="recentConversations.length > 0">
+      <li *ngFor="let conv of recentConversations" (click)="openChat()" class="cw-item">
+        <span class="cw-title">{{ conv.title || 'Conversation sans titre' }}</span>
+        <span class="cw-date" *ngIf="conv.updated_at">{{ conv.updated_at | date:'d MMM' }}</span>
+      </li>
+    </ul>
+
+    <div class="widget-empty" *ngIf="recentConversations.length === 0">
+      <fa-icon [icon]="['fas', 'message']"></fa-icon>
+      <p>Aucune conversation.</p>
+      <button class="new-chat-btn" (click)="openChat()">Démarrer une conversation &rarr;</button>
+    </div>
+
+  </div>
+</div>

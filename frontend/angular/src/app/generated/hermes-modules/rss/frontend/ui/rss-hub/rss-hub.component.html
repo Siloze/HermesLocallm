@@ -1,0 +1,545 @@
+<div class="fluxia-shell" [style.--mouse-x]="mouseX" [style.--mouse-y]="mouseY">
+  <div class="topbar" *ngIf="!selectedArticle">
+    <button type="button" class="src-all" [class.on]="selectedSource === 'all'" (click)="selectSource('all')">
+      Toutes
+      <span class="src-all__count">({{ articleCount }})</span>
+    </button>
+
+    <button
+      type="button"
+      class="src-tab"
+      *ngFor="let source of sourceChips | slice:1; trackBy: trackSource"
+      [class.on]="selectedSource === source.id"
+      (click)="selectSource(source.id)">
+      <span class="src-pip" [style.background]="source.color"></span>
+      <span>{{ source.label }}</span>
+    </button>
+
+    <div class="topbar-end">
+      <div class="topbar-feed-actions" *ngIf="sourceContextFeed">
+        <button type="button" class="topbar-iconbtn" (click)="refreshFeed()" [disabled]="refreshing" aria-label="Scanner la source">
+          <fa-icon [icon]="['fas', refreshing ? 'circle-notch' : 'rotate']" [animation]="refreshing ? 'spin' : undefined"></fa-icon>
+        </button>
+        <button type="button" class="topbar-iconbtn" (click)="openEdit()" aria-label="Modifier la source">
+          <fa-icon [icon]="['fas', 'pen-to-square']"></fa-icon>
+        </button>
+      </div>
+      <input
+        class="tb-search"
+        [(ngModel)]="search"
+        placeholder="Rechercher…"
+        aria-label="Rechercher dans les articles" />
+      <button type="button" class="btn-addsrc" (click)="openCreate()">
+        <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+        <span>Source</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="page" *ngIf="!selectedArticle; else articleView">
+    <div class="feed-page">
+      <div class="digest">
+        <div class="dig-lbl">
+          <span class="dpulse"></span>
+          <span>Briefing du jour</span>
+        </div>
+
+        <ng-container *ngIf="!digestLoading; else digestBusy">
+          <p class="dig-text" [innerHTML]="renderHtml(digest?.text)"></p>
+        </ng-container>
+        <ng-template #digestBusy>
+          <span class="dig-text dig-text--loading">Analyse en cours…</span>
+        </ng-template>
+
+        <button type="button" class="dig-regen" (click)="loadDigest()" [disabled]="digestLoading">
+          <fa-icon [icon]="['fas', digestLoading ? 'circle-notch' : 'rotate']" [animation]="digestLoading ? 'spin' : undefined"></fa-icon>
+          <span>{{ articleCount }} articles · {{ feedCount }} sources</span>
+        </button>
+      </div>
+
+      <div class="ai-strip">
+        <div class="ai-strip-search">
+          <span class="ai-strip-icon">✦</span>
+          <input
+            class="ai-strip-inp"
+            [(ngModel)]="semanticQuery"
+            placeholder="Recherche sémantique — ex : impact IA sur le droit…"
+            (keydown.enter)="applySemanticSearch()" />
+          <button type="button" class="ai-strip-send" (click)="applySemanticSearch()" *ngIf="semanticQuery.trim()">→</button>
+        </div>
+
+        <div class="ai-actions">
+          <button
+            type="button"
+            class="ai-act"
+            *ngFor="let action of feedActions"
+            [class.active]="feedAction === action.id"
+            (click)="runFeedAction(action.id)">
+            <span class="ai-act-icon">{{ action.icon }}</span>
+            <span>{{ action.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ai-result" *ngIf="feedActionLoading || feedActionResult">
+        <div class="ai-result-head">
+          <span class="ai-result-lbl">{{ feedActionLabel(feedAction) }}</span>
+          <button
+            type="button"
+            class="ai-result-close"
+            *ngIf="!feedActionLoading"
+            (click)="feedAction = null; feedActionResult = null">
+            ×
+          </button>
+        </div>
+
+        <div class="ai-result-loading" *ngIf="feedActionLoading">
+          <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+          <span>Analyse en cours…</span>
+        </div>
+
+        <div class="ai-result-body" *ngIf="!feedActionLoading" [innerHTML]="renderHtml(feedActionResult?.text)"></div>
+      </div>
+
+      <div class="trends-row" *ngIf="!feedActionLoading && !feedActionResult && digestTrends.length">
+        <span class="trends-row__label">Tendances</span>
+        <div class="ai-trends">
+          <button type="button" class="trend-chip" *ngFor="let trend of digestTrends" (click)="applyTrend(trend)">
+            {{ trend }}
+          </button>
+        </div>
+      </div>
+
+      <div class="alerts-strip" *ngIf="scopedAlerts.length">
+        <div class="alerts-strip__head">
+          <span class="alerts-strip__eyebrow">Suivi des alertes</span>
+          <div class="alerts-strip__filters">
+            <button type="button" class="alerts-strip__filter" [class.on]="alertView === 'active'" (click)="alertView = 'active'">
+              Actives
+              <span>{{ alertViewCount('active') }}</span>
+            </button>
+            <button type="button" class="alerts-strip__filter" [class.on]="alertView === 'seen'" (click)="alertView = 'seen'">
+              Vues
+              <span>{{ alertViewCount('seen') }}</span>
+            </button>
+            <button type="button" class="alerts-strip__filter" [class.on]="alertView === 'archived'" (click)="alertView = 'archived'">
+              Archivées
+              <span>{{ alertViewCount('archived') }}</span>
+            </button>
+          </div>
+        </div>
+        <span class="alerts-strip__count">{{ visibleAlerts.length }} alerte(s) dans cette vue</span>
+        <div class="alerts-strip__list">
+          <button
+            type="button"
+            class="alerts-strip__item"
+            *ngFor="let alert of visibleAlerts | slice:0:6"
+            (click)="openArticle({ id: alert.article_id, feed_id: alert.feed_id, run_id: 'alert', title: alert.article_title, url: alert.article_url, summary: alert.reason, captured_at: alert.created_at, source: 'schedule' })">
+            <span class="alerts-strip__severity" [class.high]="alert.severity === 'high'" [class.medium]="alert.severity === 'medium'"></span>
+            <span class="alerts-strip__body">
+              <strong>{{ alert.article_title }}</strong>
+              <small>{{ alert.reason }}</small>
+            </span>
+            <span class="alerts-strip__actions">
+              <button
+                type="button"
+                class="alerts-strip__seen"
+                *ngIf="alert.state === 'new'"
+                (click)="markAlertSeen(alert, $event)">
+                Vu
+              </button>
+              <button
+                type="button"
+                class="alerts-strip__archive"
+                *ngIf="alert.state !== 'archived'"
+                (click)="archiveAlert(alert, $event)">
+                Archiver
+              </button>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="cats">
+        <button
+          type="button"
+          class="cchip"
+          *ngFor="let category of categories"
+          [class.on]="activeCategory === category"
+          (click)="activeCategory = category">
+          {{ category }}
+        </button>
+      </div>
+
+      <div class="desk-error" *ngIf="error">{{ error }}</div>
+
+      <ng-container *ngIf="visibleArticles.length; else emptyState">
+        <div class="art-list">
+          <div class="art-row" *ngFor="let article of visibleArticles; trackBy: trackArticle" (click)="openArticle(article)">
+            <div>
+              <div class="row-top">
+                <div class="row-src">
+                  <span class="row-dot" [style.background]="articleSourceColor(article)"></span>
+                  <span>{{ article.feed_name || 'Flux' }}</span>
+                </div>
+                <span class="row-sep">·</span>
+                <span class="row-time">{{ rssService.formatRelative(article.captured_at) }}</span>
+              </div>
+              <div class="row-title">{{ article.title }}</div>
+              <div class="row-exc">{{ article.summary || 'Aucun résumé disponible pour cette publication.' }}</div>
+            </div>
+
+            <div class="row-aside">
+              <span class="row-cat">{{ article.feed_category || 'Veille' }}</span>
+              <button type="button" class="row-read">Lire →</button>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+
+      <ng-template #emptyState>
+        <div class="empty" *ngIf="previewArticles.length === 0">
+          Aucun article pour cette sélection.
+        </div>
+
+        <div class="preview-list" *ngIf="previewArticles.length">
+          <div class="preview-sheet" *ngFor="let preview of previewArticles">
+            <div class="preview-sheet__kicker">Aperçu du flux</div>
+            <h3>{{ preview.title }}</h3>
+            <p>{{ preview.summary || 'Le flux expose ce titre sans résumé détaillé.' }}</p>
+            <a *ngIf="preview.url" [href]="preview.url" target="_blank" rel="noopener noreferrer">Ouvrir la source</a>
+          </div>
+        </div>
+      </ng-template>
+    </div>
+  </div>
+
+  <ng-template #articleView>
+    <div class="art-page" *ngIf="selectedArticle">
+      <div class="reader">
+        <div class="reader-inner">
+          <button type="button" class="art-back" (click)="closeArticle()">
+            <fa-icon [icon]="['fas', 'arrow-left']"></fa-icon>
+            <span>Retour au fil</span>
+          </button>
+
+          <div class="art-cat">{{ selectedArticle.feed_category || 'Veille' }}</div>
+          <h1 class="art-title">{{ selectedArticle.title }}</h1>
+
+          <div class="art-byline">
+            <span class="art-src-dot" [style.background]="articleSourceColor(selectedArticle)"></span>
+            <span>{{ selectedArticle.feed_name || 'Flux' }}</span>
+            <span class="art-byline-sep">·</span>
+            <span>{{ rssService.formatRelative(selectedArticle.captured_at) }}</span>
+            <span class="art-byline-sep">·</span>
+            <span>{{ selectedArticle.reading_time_minutes || 1 }} min</span>
+            <span class="art-byline-sep" *ngIf="selectedArticle.url">·</span>
+            <a class="art-link" *ngIf="selectedArticle.url" [href]="selectedArticle.url" target="_blank" rel="noopener noreferrer">
+              <fa-icon [icon]="['fas', 'link']"></fa-icon>
+              <span>Source</span>
+            </a>
+          </div>
+
+          <ng-container *ngIf="isPdfArticle(selectedArticle); else articleWebOrText">
+            <div class="pdf-sheet pdf-embed-shell">
+              <div class="pdf-sheet__loading pdf-embed__loading" *ngIf="articlePdfLoading">
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                <span>Chargement du PDF…</span>
+              </div>
+              <div class="pdf-sheet__viewport pdf-embed">
+                <iframe
+                  *ngIf="articlePdfUrl"
+                  class="pdf-sheet__viewer"
+                  [src]="articlePdfUrl"
+                  title="Aperçu PDF"
+                  loading="eager"
+                  (load)="onArticlePdfFrameLoad()"
+                  (error)="onArticlePdfFrameError()">
+                </iframe>
+              </div>
+              <p class="pdf-sheet__fallback" *ngIf="articlePdfFailed">
+                {{ articlePdfError || 'L’aperçu PDF n’a pas pu être rendu proprement. Le texte extrait reste disponible plus bas via l’assistant IA et le lien source.' }}
+              </p>
+            </div>
+          </ng-container>
+
+          <ng-template #articleWebOrText>
+            <ng-container *ngIf="isWebArticle(selectedArticle) && !articleWebFailed; else extractedArticleText">
+              <div class="web-sheet web-embed-shell">
+                <div class="web-sheet__loading web-embed__loading" *ngIf="articleWebLoading">
+                  <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                  <span>Chargement de la page…</span>
+                </div>
+                <div class="web-sheet__viewport web-embed">
+                  <iframe
+                    *ngIf="articleWebUrl"
+                    class="web-sheet__viewer"
+                    [src]="articleWebUrl"
+                    title="Aperçu web"
+                    loading="eager"
+                    (load)="onArticleWebFrameLoad()"
+                    (error)="onArticleWebFrameError()">
+                  </iframe>
+                </div>
+              </div>
+            </ng-container>
+          </ng-template>
+
+          <ng-template #extractedArticleText>
+            <p class="art-reader-note" *ngIf="articleWebFailed">{{ articleWebError || 'La page source n’a pas pu être affichée ici. Le contenu extrait reste disponible ci-dessous.' }}</p>
+            <div class="art-text art-reader" [innerHTML]="renderArticleContent(selectedArticle.content)"></div>
+          </ng-template>
+        </div>
+      </div>
+
+      <div class="ai-sidebar">
+        <div class="ai-head">
+          <div class="ai-title">
+            <span class="dpulse"></span>
+            <span>Assistant IA</span>
+          </div>
+          <div class="ai-sub">Analyse de l'article en cours</div>
+        </div>
+
+        <div class="ai-body">
+          <div class="ai-sum-section">
+            <div class="ai-sec-lbl">Résumé automatique</div>
+            <div class="ai-loading" *ngIf="articleSummaryLoading">
+              <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+              <span>Génération…</span>
+            </div>
+            <ng-container *ngIf="!articleSummaryLoading && articleSummary">
+              <div class="sum-text" [innerHTML]="renderHtml(articleSummary.text)"></div>
+            </ng-container>
+          </div>
+
+          <div class="ai-actions-section">
+            <div class="ai-sec-lbl">Actions</div>
+            <div class="ai-act-grid">
+              <button
+                type="button"
+                class="ai-act-btn"
+                *ngFor="let action of articleActions"
+                [class.active]="articleAction === action.id"
+                [class.loading]="articleActionLoading && articleAction === action.id"
+                (click)="runArticleAction(action.id)">
+                <span class="aab-icon">{{ action.icon }}</span>
+                <span class="aab-name">{{ action.label }}</span>
+                <span class="aab-desc">{{ action.description }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ai-result-section" *ngIf="articleActionLoading || articleActionResult">
+            <div class="ai-result-head-sm">
+              <span class="ai-result-name">{{ articleActionLabel(articleAction) }}</span>
+              <button
+                type="button"
+                class="ai-close"
+                *ngIf="!articleActionLoading"
+                (click)="articleAction = null; articleActionResult = null">
+                ×
+              </button>
+            </div>
+
+            <div class="ai-loading" *ngIf="articleActionLoading">
+              <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+              <span>Traitement…</span>
+            </div>
+
+            <ng-container *ngIf="!articleActionLoading && articleActionResult">
+              <div class="qblock" *ngFor="let quote of articleActionResult.quotes || []">« {{ quote }} »</div>
+              <div class="tweet" *ngFor="let post of articleActionResult.posts || []; let index = index">
+                <span class="tweet-n" *ngIf="(articleActionResult.posts || []).length > 1">{{ index + 1 }}/{{ (articleActionResult.posts || []).length }}</span>
+                {{ post }}
+              </div>
+              <div class="trad-text" *ngIf="articleActionResult.text" [innerHTML]="renderHtml(articleActionResult.text)"></div>
+            </ng-container>
+          </div>
+
+          <div class="ai-chat-section">
+            <div class="ai-sec-lbl">Question libre</div>
+            <p class="chat-empty" *ngIf="!articleMessages.length && !articleChatLoading">
+              Posez n'importe quelle question sur cet article.
+            </p>
+
+            <div class="cmsg" *ngFor="let message of articleMessages" [class.user]="message.role === 'user'" [class.ai]="message.role === 'ai'">
+              <span *ngIf="message.role === 'user'">{{ message.text }}</span>
+              <span *ngIf="message.role === 'ai'" [innerHTML]="renderHtml(message.text)"></span>
+            </div>
+
+            <div class="chat-thinking" *ngIf="articleChatLoading">
+              <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+              <span>Analyse…</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-foot">
+          <div class="ai-foot-lbl">Questionnez cet article</div>
+          <div class="ai-inp-wrap">
+            <textarea
+              class="ai-inp"
+              rows="1"
+              [(ngModel)]="articlePrompt"
+              placeholder="Votre question…"
+              (keydown)="handleArticlePromptKeydown($event)"></textarea>
+            <button type="button" class="send-btn" (click)="sendArticlePrompt()" [disabled]="!articlePrompt.trim() || articleChatLoading">
+              <fa-icon [icon]="['fas', 'arrow-up']"></fa-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-template>
+
+  <div class="ovl" *ngIf="formMode" (click)="cancelForm()">
+    <div class="as-box" (click)="$event.stopPropagation()">
+      <div class="as-head">
+        <div>
+          <h2 class="as-title">{{ formMode === 'create' ? 'Ajouter une source RSS' : 'Modifier la source RSS' }}</h2>
+          <p class="as-sub">Le module crée ensuite un watcher Hermes natif et range les passages dans ton journal.</p>
+        </div>
+        <button type="button" class="ai-result-close" (click)="cancelForm()">×</button>
+      </div>
+
+      <div class="feed-form-layout">
+        <section class="form-card form-card--source">
+          <div class="form-card__head">
+            <span class="form-card__icon">◌</span>
+            <div>
+              <strong>Source</strong>
+              <small>Nom, adresse du flux et rangement dans la veille.</small>
+            </div>
+          </div>
+
+          <label class="fl">Nom affiché</label>
+          <input class="fi" [(ngModel)]="draft.name" placeholder="Mon journal de veille" />
+
+          <label class="fl">URL du flux</label>
+          <input class="fi" [(ngModel)]="draft.url" placeholder="https://example.com/feed.xml" />
+
+          <div class="modal-grid modal-grid--compact">
+            <div>
+              <label class="fl">Catégorie</label>
+              <input class="fi" [(ngModel)]="draft.category" placeholder="IA" />
+            </div>
+            <div>
+              <label class="fl">Fuseau</label>
+              <input class="fi" [(ngModel)]="draft.timezone" placeholder="UTC" />
+            </div>
+          </div>
+        </section>
+
+        <section class="form-card form-card--ai">
+          <div class="form-card__head">
+            <span class="form-card__icon">✦</span>
+            <div>
+              <strong>Lecture IA</strong>
+              <small>Ce qui compte dans le briefing, le tri et les alertes.</small>
+            </div>
+          </div>
+
+          <div class="ai-rule-grid">
+            <div class="ai-rule ai-rule--wide">
+              <label class="fl">Règle de briefing journalier</label>
+              <textarea class="fi fi--area" [(ngModel)]="draft.description" placeholder="Comment résumer ce flux dans le briefing journalier, et ce qui doit compter en priorité."></textarea>
+            </div>
+            <div class="ai-rule">
+              <label class="fl">Consigne de tri IA</label>
+              <textarea
+                class="fi fi--area fi--area-sm"
+                [(ngModel)]="draft.triage_prompt"
+                placeholder="Ex : ne garder que les articles avec un impact concret, une échéance ou un risque."></textarea>
+            </div>
+            <div class="ai-rule">
+              <label class="fl">Alerter quand</label>
+              <textarea
+                class="fi fi--area fi--area-sm"
+                [(ngModel)]="draft.alert_prompt"
+                placeholder="Ex : signale les décisions, échéances, risques élevés ou actions urgentes."></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-card form-card--runtime">
+          <div class="form-card__head">
+            <span class="form-card__icon">⏱</span>
+            <div>
+              <strong>Passages</strong>
+              <small>Quand Hermes vérifie cette source.</small>
+            </div>
+          </div>
+
+          <div class="schedule-box">
+            <div class="schedule-box__head">
+              <strong>Cadence</strong>
+              <div class="schedule-toggle">
+                <button type="button" [class.is-active]="draft.schedule_type === 'interval'" (click)="draft.schedule_type = 'interval'">Intervalle</button>
+                <button type="button" [class.is-active]="draft.schedule_type === 'cron'" (click)="draft.schedule_type = 'cron'">Cron</button>
+              </div>
+            </div>
+
+            <label class="fl">{{ draft.schedule_type === 'interval' ? 'Intervalle' : 'Expression cron' }}</label>
+            <input
+              class="fi"
+              *ngIf="draft.schedule_type === 'interval'"
+              [(ngModel)]="draft.interval"
+              placeholder="30m" />
+            <input
+              class="fi"
+              *ngIf="draft.schedule_type === 'cron'"
+              [(ngModel)]="draft.cron_expression"
+              placeholder="*/30 * * * *" />
+          </div>
+        </section>
+
+        <section class="form-card form-card--options">
+          <button type="button" class="form-card__toggle" (click)="advancedFormOpen = !advancedFormOpen">
+            <span class="form-card__icon">⚙</span>
+            <span>
+              <strong>Options avancées</strong>
+              <small>Limites, enrichissement et état du watcher.</small>
+            </span>
+            <span class="form-card__chev" [class.open]="advancedFormOpen">⌄</span>
+          </button>
+
+          <div class="advanced-panel" *ngIf="advancedFormOpen">
+            <div class="sheet-copy" *ngIf="formMode === 'edit' && selectedFeedActiveAlertCount > 0">
+              {{ selectedFeedActiveAlertCount }} alerte(s) active(s) sont encore liées à cette source.
+            </div>
+
+            <label class="fl">Nombre max par passage</label>
+            <input class="fi" type="number" min="1" max="50" [(ngModel)]="draft.max_items" />
+
+            <div class="toggle-stack">
+              <label class="toggle-line">
+                <input type="checkbox" [(ngModel)]="draft.include_summary" />
+                <span>Inclure les résumés fournis par le flux</span>
+              </label>
+              <label class="toggle-line">
+                <input type="checkbox" [(ngModel)]="draft.enabled" />
+                <span>Activer le watcher Hermes</span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="fa">
+        <button
+          type="button"
+          class="btn-cancel btn-cancel--danger"
+          *ngIf="formMode === 'edit'"
+          (click)="deleteFeed()">
+          Supprimer
+        </button>
+        <button type="button" class="btn-cancel" (click)="cancelForm()">Annuler</button>
+        <button type="button" class="btn-primary" (click)="saveForm()" [disabled]="refreshing">
+          <fa-icon [icon]="['fas', refreshing ? 'circle-notch' : 'rss']" [animation]="refreshing ? 'spin' : undefined"></fa-icon>
+          <span>{{ formMode === 'create' ? 'Ajouter' : 'Enregistrer' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

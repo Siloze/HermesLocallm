@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
+
+
+OOXML_EXTENSIONS = {".docx", ".xlsx", ".xlsm", ".pptx"}
+PDF_EXTENSIONS = {".pdf"}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Hermes deterministic office document toolkit")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    inspect_p = sub.add_parser("inspect", help="Inspect a document and extract representative text")
+    inspect_p.add_argument("path")
+    inspect_p.add_argument("--max-text", type=int, default=12000)
+
+    validate_p = sub.add_parser("validate", help="Validate a document")
+    validate_p.add_argument("path")
+
+    replace_p = sub.add_parser("replace-text", help="Replace text in an office document")
+    replace_p.add_argument("path")
+    replace_p.add_argument("old")
+    replace_p.add_argument("new")
+    replace_p.add_argument("--output")
+    replace_p.add_argument("--in-place", action="store_true")
+
+    set_cells_p = sub.add_parser("set-cells", help="Set exact cells in an XLSX/XLSM workbook")
+    set_cells_p.add_argument("path")
+    set_cells_p.add_argument("--sheet")
+    set_cells_p.add_argument("--cells-json", required=True, help='JSON object like {"B2": "value", "C2": 123}')
+    set_cells_p.add_argument("--output")
+    set_cells_p.add_argument("--in-place", action="store_true")
+
+    write_table_p = sub.add_parser("write-table", help="Write a rectangular table into an XLSX/XLSM workbook")
+    write_table_p.add_argument("path")
+    write_table_p.add_argument("--sheet")
+    write_table_p.add_argument("--start", default="A1")
+    write_table_p.add_argument("--rows-json", required=True, help='JSON array of row arrays like [["A", "B"], [1, 2]]')
+    write_table_p.add_argument("--output")
+    write_table_p.add_argument("--in-place", action="store_true")
+
+    pdf_replace_p = sub.add_parser("pdf-replace-visible-text", help="Replace visible text in an extractable PDF")
+    pdf_replace_p.add_argument("path")
+    pdf_replace_p.add_argument("old")
+    pdf_replace_p.add_argument("new")
+    pdf_replace_p.add_argument("--output")
+    pdf_replace_p.add_argument("--in-place", action="store_true")
+
+    convert_p = sub.add_parser("convert", help="Convert using LibreOffice headless")
+    convert_p.add_argument("path")
+    convert_p.add_argument("--to", required=True)
+    convert_p.add_argument("--output-dir")
+    convert_p.add_argument("--output")
+
+    args = parser.parse_args()
+    try:
+        if args.command == "inspect":
+            result = inspect_document(_resolve_workspace_path(args.path), max_text=args.max_text)
+        elif args.command == "validate":
+            result = validate_document(_resolve_workspace_path(args.path))
+        elif args.command == "replace-text":
+            result = replace_text(
+                _resolve_workspace_path(args.path),
+                args.old,
+                args.new,
+                output=_resolve_workspace_path(args.output) if args.output else None,
+                in_place=bool(args.in_place),
+            )
+        elif args.command == "set-cells":
+            input_path = _resolve_workspace_path(args.path)
+            output = _resolve_workspace_path(args.output) if args.output else None
+            if output is None:
+                output = input_path if args.in_place else input_path.with_name(f"{input_path.stem}.edited{input_path.suffix}")
+            result = set_xlsx_cells(input_path, cells_json=args.cells_json, sheet=args.sheet, output=output)
+        elif args.command == "write-table":
+            input_path = _resolve_workspace_path(args.path)
+            output = _resolve_workspace_path(args.output) if args.output else None
+            if output is None:
+                output = input_path if args.in_place else input_path.with_name(f"{input_path.stem}.edited{input_path.suffix}")
+            result = write_xlsx_table(input_path, rows_json=args.rows_json, sheet=args.sheet, start=args.start, output=output)
+        elif args.command == "pdf-replace-visible-text":
+            input_path = _resolve_workspace_path(args.path)
+            output = _resolve_workspace_path(args.output) if args.output else None
+            if output is None:
+                output = input_path if args.in_place else input_path.with_name(f"{input_path.stem}.edited{input_path.suffix}")
+            result = _replace_pdf_visible_text(input_path, args.old, args.new, output)
+        elif args.command == "convert":
+            result = convert_document(
+                _resolve_workspace_path(args.path),
+                args.to,
+                output_dir=_resolve_workspace_path(args.output_dir) if args.output_dir else None,
+                output=_resolve_workspace_path(args.output) if args.output else None,
+            )
+        else:
+            raise RuntimeError(f"Unsupported command: {args.command}")
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result.get("ok", False) else 1
+
+
+def _workspace() -> Path:
+    raw = os.environ.get("OPENCODE_WORKSPACE") or os.environ.get("HERMES_OFFICE_WORKSPACE") or os.getcwd()
+    return Path(raw).resolve()
+
+
+def _resolve_workspace_path(raw: str | None) -> Path | None:
+    if raw is None:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        path = _workspace() / path
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(_workspace())
+    except ValueError as exc:
+        raise RuntimeError(f"Path is outside workspace: {raw}") from exc
+    return resolved
+
+
+def _relative(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(_workspace()))
+    except ValueError:
+        return str(path)
+
+
+def inspect_document(path: Path, *, max_text: int = 12000) -> dict:
+    validation = validate_document(path)
+    suffix = path.suffix.lower()
+    text = ""
+    if suffix in {".docx"}:
+        text = _docx_text(path)
+    elif suffix in {".xlsx", ".xlsm"}:
+        text = _xlsx_text(path)
+    elif suffix == ".pptx":
+        text = _pptx_text(path)
+    elif suffix == ".pdf":
+        text = _pdf_text(path)
+    else:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    return {
+        "ok": True,
+        "path": _relative(path),
+        "kind": suffix.lstrip("."),
+        "validation": validation,
+        "text": text[:max_text],
+        "truncated": len(text) > max_text,
+        "text_length": len(text),
+    }
+
+
+def validate_document(path: Path) -> dict:
+    if not path.exists():
+        return {"ok": False, "valid": False, "path": _relative(path), "error": "missing"}
+    suffix = path.suffix.lower()
+    try:
+        if suffix in OOXML_EXTENSIONS:
+            with ZipFile(path) as archive:
+                bad = archive.testzip()
+                if bad:
+                    return {"ok": False, "valid": False, "path": _relative(path), "error": f"bad_zip_entry:{bad}"}
+                names = archive.namelist()
+            return {"ok": True, "valid": True, "path": _relative(path), "type": suffix.lstrip("."), "entries": len(names)}
+        if suffix == ".pdf":
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(path))
+            return {"ok": True, "valid": True, "path": _relative(path), "type": "pdf", "pages": len(reader.pages)}
+        return {"ok": True, "valid": True, "path": _relative(path), "type": suffix.lstrip(".") or "file", "size": path.stat().st_size}
+    except Exception as exc:
+        return {"ok": False, "valid": False, "path": _relative(path), "error": str(exc)}
+
+
+def replace_text(path: Path, old: str, new: str, *, output: Path | None, in_place: bool) -> dict:
+    if not old:
+        raise RuntimeError("Old text cannot be empty")
+    if output is None:
+        output = path if in_place else path.with_name(f"{path.stem}.edited{path.suffix}")
+    suffix = path.suffix.lower()
+    if suffix in OOXML_EXTENSIONS:
+        return _replace_ooxml_text(path, old, new, output)
+    if suffix == ".pdf":
+        return _replace_pdf_text(path, old, new, output)
+    return _replace_plain_text(path, old, new, output)
+
+
+def set_xlsx_cells(path: Path, *, cells_json: str, sheet: str | None, output: Path) -> dict:
+    from openpyxl import load_workbook
+
+    _ensure_xlsx(path)
+    cells = json.loads(cells_json)
+    if not isinstance(cells, dict) or not cells:
+        raise RuntimeError("cells-json must be a non-empty JSON object")
+
+    workbook = load_workbook(path, read_only=False, keep_vba=path.suffix.lower() == ".xlsm")
+    changed: list[str] = []
+    try:
+        worksheet = _select_sheet(workbook, sheet)
+        for coordinate, value in cells.items():
+            if not isinstance(coordinate, str):
+                raise RuntimeError("Cell coordinates must be strings")
+            worksheet[coordinate] = _cell_value(value)
+            changed.append(f"{worksheet.title}!{coordinate}")
+        _save_workbook(workbook, output)
+    finally:
+        workbook.close()
+    validation = validate_document(output)
+    return {
+        "ok": bool(validation.get("valid")) and bool(changed),
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": path.suffix.lower().lstrip("."),
+        "strategy": "openpyxl_set_cells",
+        "cells_changed": changed,
+        "validation": validation,
+    }
+
+
+def write_xlsx_table(path: Path, *, rows_json: str, sheet: str | None, start: str, output: Path) -> dict:
+    from openpyxl import load_workbook
+    from openpyxl.utils.cell import coordinate_to_tuple
+
+    _ensure_xlsx(path)
+    rows = json.loads(rows_json)
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError("rows-json must be a non-empty JSON array")
+    if any(not isinstance(row, list) for row in rows):
+        raise RuntimeError("rows-json must be an array of row arrays")
+
+    start_row, start_col = coordinate_to_tuple(start)
+    workbook = load_workbook(path, read_only=False, keep_vba=path.suffix.lower() == ".xlsm")
+    cells_written: list[str] = []
+    try:
+        worksheet = _select_sheet(workbook, sheet)
+        for row_offset, row in enumerate(rows):
+            for col_offset, value in enumerate(row):
+                cell = worksheet.cell(row=start_row + row_offset, column=start_col + col_offset)
+                cell.value = _cell_value(value)
+                cells_written.append(cell.coordinate)
+        _save_workbook(workbook, output)
+    finally:
+        workbook.close()
+    validation = validate_document(output)
+    return {
+        "ok": bool(validation.get("valid")) and bool(cells_written),
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": path.suffix.lower().lstrip("."),
+        "strategy": "openpyxl_write_table",
+        "sheet": sheet,
+        "start": start,
+        "cells_written": len(cells_written),
+        "validation": validation,
+    }
+
+
+def _ensure_xlsx(path: Path) -> None:
+    if path.suffix.lower() not in {".xlsx", ".xlsm"}:
+        raise RuntimeError("This command only supports XLSX/XLSM workbooks")
+
+
+def _select_sheet(workbook, sheet: str | None):
+    if sheet:
+        if sheet not in workbook.sheetnames:
+            raise RuntimeError(f"Sheet not found: {sheet}")
+        return workbook[sheet]
+    return workbook.active
+
+
+def _cell_value(value):
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _replace_ooxml_text(path: Path, old: str, new: str, output: Path) -> dict:
+    old_bytes = old.encode("utf-8")
+    new_bytes = new.encode("utf-8")
+    replaced_entries: list[str] = []
+    replacements = 0
+    with ZipFile(path, "r") as zin, tempfile.TemporaryDirectory(dir=str(_workspace() / ".tmp")) as tmp:
+        tmp_out = Path(tmp) / "out.zip"
+        with ZipFile(tmp_out, "w", ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                data = zin.read(info.filename)
+                changed = False
+                if _is_text_entry(info.filename):
+                    count = data.count(old_bytes)
+                    if count:
+                        data = data.replace(old_bytes, new_bytes)
+                        replacements += count
+                        changed = True
+                        replaced_entries.append(info.filename)
+                zout.writestr(info, data)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(tmp_out, output)
+    validation = validate_document(output)
+    result = {
+        "ok": bool(validation.get("valid")) and replacements > 0,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": path.suffix.lower().lstrip("."),
+        "strategy": "ooxml_zip_text_entries",
+        "replacements": replacements,
+        "entries": replaced_entries,
+        "validation": validation,
+    }
+    if result["ok"]:
+        return result
+    structured = _replace_structured_ooxml_text(path, old, new, output)
+    if structured is not None:
+        return structured
+    return result
+
+
+def _replace_structured_ooxml_text(path: Path, old: str, new: str, output: Path) -> dict | None:
+    suffix = path.suffix.lower()
+    if suffix in {".xlsx", ".xlsm"}:
+        return _replace_xlsx_text_structured(path, old, new, output)
+    if suffix == ".docx":
+        return _replace_docx_text_structured(path, old, new, output)
+    if suffix == ".pptx":
+        return _replace_pptx_text_structured(path, old, new, output)
+    return None
+
+
+def _replace_xlsx_text_structured(path: Path, old: str, new: str, output: Path) -> dict:
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(path, read_only=False, keep_vba=path.suffix.lower() == ".xlsm")
+    replacements = 0
+    cells_changed: list[str] = []
+    try:
+        for worksheet in workbook.worksheets:
+            for row in worksheet.iter_rows():
+                for cell in row:
+                    value = cell.value
+                    if not isinstance(value, str) or old not in value:
+                        continue
+                    count = value.count(old)
+                    cell.value = value.replace(old, new)
+                    replacements += count
+                    cells_changed.append(f"{worksheet.title}!{cell.coordinate}")
+        _save_workbook(workbook, output)
+    finally:
+        workbook.close()
+    validation = validate_document(output)
+    return {
+        "ok": bool(validation.get("valid")) and replacements > 0,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": path.suffix.lower().lstrip("."),
+        "strategy": "openpyxl_cells",
+        "replacements": replacements,
+        "cells": cells_changed[:200],
+        "validation": validation,
+    }
+
+
+def _save_workbook(workbook, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(_workspace() / ".tmp")) as tmp:
+        tmp_out = Path(tmp) / output.name
+        workbook.save(tmp_out)
+        shutil.copy2(tmp_out, output)
+
+
+def _replace_docx_text_structured(path: Path, old: str, new: str, output: Path) -> dict:
+    from docx import Document
+
+    doc = Document(str(path))
+    replacements = 0
+    locations: list[str] = []
+
+    for paragraph_index, paragraph in enumerate(doc.paragraphs, start=1):
+        count = _replace_paragraph_runs(paragraph, old, new)
+        if count:
+            replacements += count
+            locations.append(f"paragraph:{paragraph_index}")
+
+    table_index = 0
+    for table in doc.tables:
+        table_index += 1
+        for row_index, row in enumerate(table.rows, start=1):
+            for cell_index, cell in enumerate(row.cells, start=1):
+                for paragraph_index, paragraph in enumerate(cell.paragraphs, start=1):
+                    count = _replace_paragraph_runs(paragraph, old, new)
+                    if count:
+                        replacements += count
+                        locations.append(f"table:{table_index}:row:{row_index}:cell:{cell_index}:paragraph:{paragraph_index}")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(_workspace() / ".tmp")) as tmp:
+        tmp_out = Path(tmp) / output.name
+        doc.save(tmp_out)
+        shutil.copy2(tmp_out, output)
+    validation = validate_document(output)
+    return {
+        "ok": bool(validation.get("valid")) and replacements > 0,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": "docx",
+        "strategy": "python_docx_visible_text",
+        "replacements": replacements,
+        "locations": locations[:200],
+        "validation": validation,
+        "note": "When text spans multiple Word runs, replacement keeps document validity but may normalize formatting inside the affected paragraph.",
+    }
+
+
+def _replace_pptx_text_structured(path: Path, old: str, new: str, output: Path) -> dict:
+    from pptx import Presentation
+
+    prs = Presentation(str(path))
+    replacements = 0
+    locations: list[str] = []
+    for slide_index, slide in enumerate(prs.slides, start=1):
+        for shape_index, shape in enumerate(slide.shapes, start=1):
+            text_frame = getattr(shape, "text_frame", None)
+            if text_frame is None:
+                continue
+            for paragraph_index, paragraph in enumerate(text_frame.paragraphs, start=1):
+                count = _replace_paragraph_runs(paragraph, old, new)
+                if count:
+                    replacements += count
+                    locations.append(f"slide:{slide_index}:shape:{shape_index}:paragraph:{paragraph_index}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=str(_workspace() / ".tmp")) as tmp:
+        tmp_out = Path(tmp) / output.name
+        prs.save(tmp_out)
+        shutil.copy2(tmp_out, output)
+    validation = validate_document(output)
+    return {
+        "ok": bool(validation.get("valid")) and replacements > 0,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": "pptx",
+        "strategy": "python_pptx_visible_text",
+        "replacements": replacements,
+        "locations": locations[:200],
+        "validation": validation,
+        "note": "When text spans multiple PowerPoint runs, replacement keeps document validity but may normalize formatting inside the affected paragraph.",
+    }
+
+
+def _replace_paragraph_runs(paragraph, old: str, new: str) -> int:
+    text = getattr(paragraph, "text", "") or ""
+    if old not in text:
+        return 0
+    direct_replacements = 0
+    for run in paragraph.runs:
+        if old in run.text:
+            count = run.text.count(old)
+            run.text = run.text.replace(old, new)
+            direct_replacements += count
+    if direct_replacements:
+        return direct_replacements
+
+    replacements = text.count(old)
+    replacement = text.replace(old, new)
+    if paragraph.runs:
+        paragraph.runs[0].text = replacement
+        for run in paragraph.runs[1:]:
+            run.text = ""
+    else:
+        paragraph.add_run(replacement)
+    return replacements
+
+
+def _replace_pdf_text(path: Path, old: str, new: str, output: Path) -> dict:
+    try:
+        return _replace_pdf_visible_text(path, old, new, output)
+    except ImportError:
+        return _replace_pdf_stream_text(path, old, new, output)
+
+
+def _replace_pdf_visible_text(path: Path, old: str, new: str, output: Path) -> dict:
+    import fitz
+
+    if not old:
+        raise RuntimeError("Old text cannot be empty")
+
+    doc = fitz.open(str(path))
+    matches: list[dict] = []
+    pages_changed = 0
+    try:
+        for page_index, page in enumerate(doc, start=1):
+            rects = page.search_for(old)
+            if not rects:
+                continue
+            pages_changed += 1
+            page_rect = page.rect
+            placements = []
+            for rect in rects:
+                # Redact the old glyphs first, then place replacement text in the same visual area.
+                redact_rect = fitz.Rect(rect.x0 - 1, rect.y0 - 1, rect.x1 + 1, rect.y1 + 1)
+                page.add_redact_annot(redact_rect, fill=(1, 1, 1))
+                font_size = max(5.0, min(18.0, rect.height * 0.75))
+                estimated_width = max(rect.width + 4, len(new) * font_size * 0.55)
+                text_rect = fitz.Rect(
+                    max(page_rect.x0, rect.x0 - 1),
+                    max(page_rect.y0, rect.y0 - 1),
+                    min(page_rect.x1, rect.x0 + estimated_width + 4),
+                    min(page_rect.y1, rect.y1 + max(4, font_size * 0.7)),
+                )
+                placements.append((text_rect, font_size))
+                matches.append(
+                    {
+                        "page": page_index,
+                        "rect": [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)],
+                    }
+                )
+            page.apply_redactions()
+            for text_rect, font_size in placements:
+                overflow = page.insert_textbox(text_rect, new, fontsize=font_size, fontname="helv", color=(0, 0, 0))
+                if overflow < 0:
+                    fallback_point = fitz.Point(text_rect.x0, min(page_rect.y1 - 2, text_rect.y0 + font_size))
+                    page.insert_text(fallback_point, new, fontsize=font_size, fontname="helv", color=(0, 0, 0))
+
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=str(_workspace() / ".tmp")) as tmp:
+            tmp_out = Path(tmp) / "out.pdf"
+            doc.save(str(tmp_out), garbage=4, deflate=True, clean=True)
+            shutil.copy2(tmp_out, output)
+    finally:
+        doc.close()
+
+    validation = validate_document(output)
+    rendered_text = _pdf_text_for_check(output)
+    rendered_ok = new in rendered_text and old not in rendered_text
+    return {
+        "ok": bool(validation.get("valid")) and bool(matches) and rendered_ok,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": "pdf",
+        "strategy": "pymupdf_visible_redaction",
+        "replacements": len(matches),
+        "pages_changed": pages_changed,
+        "matches": matches[:50],
+        "validation": validation,
+        "rendered_text_check": {
+            "ok": rendered_ok,
+            "new_text_found": new in rendered_text,
+            "old_text_absent": old not in rendered_text,
+            "extracted_text_sample": rendered_text[:1000],
+        },
+        "note": "Visible PDF replacement works on extractable text. Scanned/OCR-only PDFs need OCR or overlay workflows.",
+    }
+
+
+def _replace_pdf_stream_text(path: Path, old: str, new: str, output: Path) -> dict:
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, ContentStream, DecodedStreamObject, NameObject
+
+    reader = PdfReader(str(path))
+    writer = PdfWriter()
+    writer.clone_document_from_reader(reader)
+    old_bytes = old.encode("utf-8")
+    new_bytes = new.encode("utf-8")
+    replacements = 0
+    pages_changed = 0
+
+    for page in writer.pages:
+        contents = page.get(NameObject("/Contents"))
+        if contents is None:
+            continue
+        refs = list(contents) if isinstance(contents, ArrayObject) else [contents]
+        page_changed = False
+        for ref in refs:
+            stream = ref.get_object()
+            try:
+                data = stream.get_data()
+            except Exception:
+                continue
+            count = data.count(old_bytes)
+            if not count:
+                continue
+            replacements += count
+            page_changed = True
+            new_data = data.replace(old_bytes, new_bytes)
+            decoded = DecodedStreamObject()
+            decoded.set_data(new_data)
+            for key, value in list(stream.items()):
+                if key not in {NameObject("/Length"), NameObject("/Filter"), NameObject("/DecodeParms")}:
+                    decoded[key] = value
+            stream.clear()
+            stream.update(decoded)
+        if page_changed:
+            pages_changed += 1
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("wb") as handle:
+        writer.write(handle)
+    validation = validate_document(output)
+    rendered_text = _pdf_text_with_fallback(output)
+    rendered_ok = new in rendered_text and old not in rendered_text
+    return {
+        "ok": bool(validation.get("valid")) and replacements > 0 and rendered_ok,
+        "path": _relative(output),
+        "source": _relative(path),
+        "type": "pdf",
+        "strategy": "pypdf_stream_bytes",
+        "replacements": replacements,
+        "pages_changed": pages_changed,
+        "validation": validation,
+        "rendered_text_check": {
+            "ok": rendered_ok,
+            "new_text_found": new in rendered_text,
+            "old_text_absent": old not in rendered_text,
+            "extracted_text_sample": rendered_text[:1000],
+        },
+        "note": "PDF replacement is only considered successful when extracted rendered text changes too; OCR/scanned/custom-encoded PDFs need OCR/redaction/overlay workflows.",
+    }
+
+
+def _replace_plain_text(path: Path, old: str, new: str, output: Path) -> dict:
+    content = path.read_text(encoding="utf-8", errors="replace")
+    replacements = content.count(old)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(content.replace(old, new), encoding="utf-8")
+    return {"ok": replacements > 0, "path": _relative(output), "source": _relative(path), "replacements": replacements}
+
+
+def convert_document(path: Path, target_format: str, *, output_dir: Path | None, output: Path | None = None) -> dict:
+    soffice = shutil.which("libreoffice") or shutil.which("soffice")
+    if not soffice:
+        raise RuntimeError("LibreOffice/soffice is not installed")
+    if output is not None and output_dir is not None:
+        raise RuntimeError("--output and --output-dir cannot be used together")
+    if output is not None:
+        if output.exists() and output.is_dir():
+            raise RuntimeError(f"Output path is a directory: {_relative(output)}")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        work_dir = output.parent
+    else:
+        work_dir = output_dir or path.parent
+        work_dir.mkdir(parents=True, exist_ok=True)
+    before = {child.name for child in work_dir.iterdir()}
+    proc = subprocess.run(
+        [soffice, "--headless", "--convert-to", target_format, "--outdir", str(work_dir), str(path)],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=False,
+        timeout=120,
+    )
+    after = {child.name for child in work_dir.iterdir()}
+    created = sorted(after - before)
+    exact_output = None
+    if output is not None and proc.returncode == 0:
+        converted = _select_converted_output(path, target_format, work_dir, created)
+        if converted is None:
+            return {
+                "ok": False,
+                "source": _relative(path),
+                "output": _relative(output),
+                "output_dir": _relative(work_dir),
+                "created": created,
+                "exit_code": proc.returncode,
+                "error": "LibreOffice completed but no converted output file could be identified",
+                "command_output": (proc.stdout or "")[-4000:],
+            }
+        if converted.resolve() != output.resolve():
+            if output.exists():
+                output.unlink()
+            shutil.move(str(converted), str(output))
+        exact_output = output
+        created = [output.name]
+    return {
+        "ok": proc.returncode == 0,
+        "source": _relative(path),
+        "output_dir": _relative(work_dir),
+        "output": _relative(exact_output) if exact_output else None,
+        "created": created,
+        "exit_code": proc.returncode,
+        "command_output": (proc.stdout or "")[-4000:],
+    }
+
+
+def _select_converted_output(path: Path, target_format: str, output_dir: Path, created: list[str]) -> Path | None:
+    extension = _target_format_extension(target_format)
+    expected = output_dir / f"{path.stem}{extension}"
+    if expected.exists() and expected.is_file():
+        return expected
+    created_matches = [output_dir / name for name in created if (output_dir / name).is_file() and (output_dir / name).suffix.lower() == extension]
+    if len(created_matches) == 1:
+        return created_matches[0]
+    all_matches = [item for item in output_dir.iterdir() if item.is_file() and item.suffix.lower() == extension]
+    if len(all_matches) == 1:
+        return all_matches[0]
+    return None
+
+
+def _target_format_extension(target_format: str) -> str:
+    token = target_format.split(":", 1)[0].strip().lower().lstrip(".")
+    aliases = {
+        "excel": "xlsx",
+        "powerpoint": "pptx",
+        "word": "docx",
+        "writer_pdf_export": "pdf",
+        "calc_pdf_export": "pdf",
+        "impress_pdf_export": "pdf",
+    }
+    return f".{aliases.get(token, token or 'out')}"
+
+
+def _is_text_entry(name: str) -> bool:
+    lower = name.lower()
+    return lower.endswith((".xml", ".rels", ".txt", ".json", ".csv"))
+
+
+def _docx_text(path: Path) -> str:
+    from docx import Document
+
+    doc = Document(str(path))
+    parts = [p.text for p in doc.paragraphs if p.text]
+    for table in doc.tables:
+        for row in table.rows:
+            parts.append(" | ".join(cell.text for cell in row.cells))
+    return "\n".join(parts)
+
+
+def _xlsx_text(path: Path) -> str:
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(path, data_only=False, read_only=True)
+    try:
+        lines = []
+        for sheet in workbook.worksheets:
+            lines.append(f"# {sheet.title}")
+            for row in sheet.iter_rows(values_only=True):
+                values = ["" if cell is None else str(cell) for cell in row]
+                if any(values):
+                    lines.append("\t".join(values))
+        return "\n".join(lines)
+    finally:
+        workbook.close()
+
+
+def _pptx_text(path: Path) -> str:
+    from pptx import Presentation
+
+    prs = Presentation(str(path))
+    lines = []
+    for index, slide in enumerate(prs.slides, start=1):
+        lines.append(f"# Slide {index}")
+        for shape in slide.shapes:
+            text = getattr(shape, "text", "")
+            if text:
+                lines.append(text)
+    return "\n".join(lines)
+
+
+def _pdf_text(path: Path) -> str:
+    import pdfplumber
+
+    lines = []
+    with pdfplumber.open(str(path)) as pdf:
+        for index, page in enumerate(pdf.pages, start=1):
+            text = page.extract_text() or ""
+            if text:
+                lines.append(f"# Page {index}\n{text}")
+    return "\n\n".join(lines)
+
+
+def _pdf_text_with_fallback(path: Path) -> str:
+    text = _pdf_text_for_check(path)
+    if text.strip():
+        return text
+    pdftotext = shutil.which("pdftotext")
+    if not pdftotext:
+        return ""
+    try:
+        proc = subprocess.run(
+            [pdftotext, str(path), "-"],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=30,
+        )
+    except Exception:
+        return ""
+    return proc.stdout or ""
+
+
+def _pdf_text_for_check(path: Path) -> str:
+    try:
+        import fitz
+
+        lines = []
+        with fitz.open(str(path)) as doc:
+            for index, page in enumerate(doc, start=1):
+                text = page.get_text("text") or ""
+                if text:
+                    lines.append(f"# Page {index}\n{text}")
+        if lines:
+            return "\n\n".join(lines)
+    except Exception:
+        pass
+    try:
+        text = _pdf_text(path)
+        if text.strip():
+            return text
+    except Exception:
+        pass
+    return ""
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

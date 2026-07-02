@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+real_opencode="${OPENCODE_REAL_BIN:-/usr/local/bin/opencode}"
+if [[ ! -x "$real_opencode" ]]; then
+  real_opencode="$(command -v opencode || true)"
+fi
+if [[ -z "$real_opencode" || ! -x "$real_opencode" ]]; then
+  echo "hermes-opencode: opencode binary is not available" >&2
+  exit 127
+fi
+
+if [[ "${1:-}" == "--version" || "${1:-}" == "-v" || "${1:-}" == "version" ]]; then
+  exec "$real_opencode" --version
+fi
+
+profile_dir="${HERMES_HOME:-}"
+if [[ -z "$profile_dir" || ! -d "$profile_dir" ]]; then
+  echo "hermes-opencode: HERMES_HOME does not point to a Hermes user profile" >&2
+  exit 2
+fi
+
+runtime_file="$profile_dir/opencode-runtime.json"
+if [[ ! -f "$runtime_file" ]]; then
+  echo "hermes-opencode: missing profile runtime file: $runtime_file" >&2
+  exit 2
+fi
+
+load_runtime() {
+  python3 - "$runtime_file" <<'PY'
+import json
+import shlex
+import sys
+from pathlib import Path
+
+runtime = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+workspace = str(runtime.get("workspace") or "").strip()
+config = str(runtime.get("config") or "").strip()
+config_dir = str(runtime.get("config_dir") or "").strip()
+data_dir = str(runtime.get("data_dir") or "").strip()
+cache_dir = str(runtime.get("cache_dir") or "").strip()
+provider = str(runtime.get("provider") or "locallm").strip()
+model = str(runtime.get("model") or "").strip()
+if not workspace or not config or not config_dir or not model:
+    raise SystemExit("invalid opencode runtime profile")
+values = {
+    "OPENCODE_WORKSPACE": workspace,
+    "OPENCODE_CONFIG": config,
+    "OPENCODE_CONFIG_DIR": config_dir,
+    "XDG_DATA_HOME": str(Path(data_dir).parent) if data_dir else "",
+    "XDG_CACHE_HOME": str(Path(cache_dir).parent) if cache_dir else "",
+    "TMPDIR": str(Path(workspace) / ".tmp"),
+    "OPENCODE_MODEL": f"{provider}/{model}",
+}
+for key, value in values.items():
+    if value:
+        print(f"export {key}={shlex.quote(value)}")
+PY
+}
+
+eval "$(load_runtime)"
+
+profile_env="$profile_dir/.env"
+if [[ -f "$profile_env" ]]; then
+  while IFS='=' read -r key value; do
+    key="${key#"${key%%[![:space:]]*}"}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ -z "$key" || "$key" == \#* ]] && continue
+    case "$key" in
+      OPENAI_BASE_URL)
+        export OPENCODE_LLM_BASE_URL="${OPENCODE_LLM_BASE_URL:-$value}"
+        ;;
+      OPENAI_API_KEY)
+        export OPENCODE_LLM_API_KEY="${OPENCODE_LLM_API_KEY:-$value}"
+        ;;
+    esac
+  done < "$profile_env"
+fi
+
+export OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_WORKSPACE OPENCODE_MODEL
+export XDG_DATA_HOME XDG_CACHE_HOME TMPDIR
+if [[ -z "${XDG_CONFIG_HOME:-}" ]]; then
+  export XDG_CONFIG_HOME="$profile_dir/home/.config"
+fi
+
+mkdir -p "$OPENCODE_WORKSPACE"
+mkdir -p "$TMPDIR"
+cd "$OPENCODE_WORKSPACE"
+
+if [[ $# -eq 0 ]]; then
+  exec "$real_opencode" --help
+fi
+
+command_name="$1"
+shift || true
+
+has_model_flag() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --model|--model=*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+case "$command_name" in
+  run)
+    if has_model_flag "$@"; then
+      exec "$real_opencode" run "$@"
+    fi
+    exec "$real_opencode" run "$@" --model "$OPENCODE_MODEL"
+    ;;
+  tui|interactive)
+    exec "$real_opencode" "$OPENCODE_WORKSPACE"
+    ;;
+  version|--version|-v)
+    exec "$real_opencode" --version
+    ;;
+  *)
+    if [[ "$command_name" == -* ]]; then
+      exec "$real_opencode" "$command_name" "$@"
+    fi
+    if has_model_flag "$@"; then
+      exec "$real_opencode" run "$command_name" "$@"
+    fi
+    exec "$real_opencode" run "$command_name" "$@" --model "$OPENCODE_MODEL"
+    ;;
+esac

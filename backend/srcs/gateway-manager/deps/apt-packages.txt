@@ -1,0 +1,14 @@
+bash
+ca-certificates
+chromium
+curl
+ffmpeg
+git
+libreoffice
+nodejs
+npm
+pandoc
+poppler-utils
+procps
+ripgrep
+tesseract-ocr

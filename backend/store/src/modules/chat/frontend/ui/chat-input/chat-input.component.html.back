@@ -1,0 +1,56 @@
+<footer class="chat-input-area">
+  <!-- Attached files -->
+  <div class="attached-files" *ngIf="attachedFiles.length">
+    <div class="attached-pill" *ngFor="let file of attachedFiles; let i = index">
+      <fa-icon [icon]="['fas', 'file']" class="pill-icon"></fa-icon>
+      <span class="pill-name">{{ file.name }}</span>
+      <button class="pill-remove" (click)="removeAttachedFile(i)" title="Retirer">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Error / lock note -->
+  <div class="input-lock-note" *ngIf="isLocked">
+    <fa-icon [icon]="['fas', 'circle-notch']" [animation]="'spin'"></fa-icon>
+    <span>{{ lockMessage || 'Sous-agent en cours...' }}</span>
+  </div>
+
+  <!-- Input container -->
+  <div class="input-container" [class.input-container--focused]="isFocused">
+    <button
+      class="attach-btn"
+      type="button"
+      (click)="openAttachDialog()"
+      title="Joindre un fichier"
+      [disabled]="isLoading || isLocked"
+    >
+      <fa-icon [icon]="['fas', 'paperclip']"></fa-icon>
+    </button>
+    <input #attachInput type="file" (change)="onAttachFiles($event)" multiple hidden />
+
+    <textarea
+      [(ngModel)]="userInput"
+      (keydown.enter)="onEnterKey($event)"
+      (focus)="isFocused = true"
+      (blur)="isFocused = false"
+      [disabled]="isLoading || isLocked"
+      placeholder="Envoyer un message à Locallm..."
+      class="chat-textarea"
+      rows="1"
+    ></textarea>
+
+    <button
+      class="send-btn"
+      type="button"
+      [class.send-btn--loading]="isLoading"
+      [disabled]="isLoading ? false : (isLocked || !userInput.trim())"
+      (click)="isLoading ? handleCancel() : handleSend()"
+      [title]="isLoading ? 'Arrêter' : 'Envoyer'"
+    >
+      <fa-icon [icon]="isLoading ? ['fas', 'stop'] : ['fas', 'arrow-up']"></fa-icon>
+    </button>
+  </div>
+
+  <p class="input-hint">Entrée pour envoyer · Maj+Entrée pour nouvelle ligne</p>
+</footer>

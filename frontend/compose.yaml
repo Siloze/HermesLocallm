@@ -1,0 +1,37 @@
+networks:
+  dev:
+    external: true
+    name: localllm-sandbox
+
+services:
+  frontend:
+    build:
+      context: ./frontend/angular
+      dockerfile: ../docker/Dockerfile
+      args:
+        HERMES_MODULES_SYNC_MODE: ${HERMES_MODULES_SYNC_MODE:-local}
+        HERMES_MODULES_ASSET_BASE_URL: ${HERMES_MODULES_ASSET_BASE_URL:-http://hermes:7200/api}
+        HERMES_MODULES_ARTIFACT_BASE_URL: ${HERMES_MODULES_ARTIFACT_BASE_URL:-http://hermes-minio:9000}
+    networks:
+      - dev
+    env_file:
+      - /etc/frontend.env
+    ports:
+      - "4200:80"
+    restart: on-failure
+
+  caddy:
+    build:
+      context: ./caddy
+    depends_on:
+      - frontend
+    networks:
+      - dev
+    env_file:
+      - /etc/edge-caddy.env
+    ports:
+      - "${EDGE_HTTPS_PORT:-18080}:${CADDY_PORT:-8080}"
+    volumes:
+      - /var/lib/services/edge/caddy/data:/data
+      - /var/lib/services/edge/caddy/config:/config
+    restart: on-failure

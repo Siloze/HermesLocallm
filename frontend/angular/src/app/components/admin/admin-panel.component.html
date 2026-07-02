@@ -1,0 +1,987 @@
+<div class="admin-shell page-offset">
+
+  <header class="admin-page-header">
+    <div class="admin-title-card">
+      <div class="admin-title-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 3l7 4v5c0 4.5-2.8 7.8-7 9-4.2-1.2-7-4.5-7-9V7l7-4z"/>
+          <path d="M9 12l2 2 4-5"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Administration</h1>
+        <p>Supervision, utilisateurs, modules, logs et configuration technique.</p>
+      </div>
+    </div>
+    <div class="admin-current-user">
+      <span class="user-avatar">{{ currentUser()?.username?.charAt(0)?.toUpperCase() }}</span>
+      <div>
+        <strong>{{ currentUser()?.username }}</strong>
+        <small>Administrateur</small>
+      </div>
+    </div>
+  </header>
+
+  <nav class="admin-tabs">
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'health'" (click)="setTab('health')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+        </svg>
+        <span>Health</span>
+      </button>
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'users'" (click)="setTab('users')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span>Users</span>
+      </button>
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'modules'" (click)="setTab('modules')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+        </svg>
+        <span>Modules</span>
+      </button>
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'logs'" (click)="setTab('logs')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>
+        </svg>
+        <span>Logs</span>
+      </button>
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'runtime'" (click)="setTab('runtime')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 17l6-10 4 6 2-3 4 7"/>
+          <path d="M4 20h16"/>
+        </svg>
+        <span>Runtime LLM</span>
+      </button>
+      <button type="button" class="nav-item" [class.active]="activeTab() === 'system'" (click)="setTab('system')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.07 4.93l-1.41 1.41M5.34 18.66l-1.41 1.41M2 12h2m16 0h2M4.93 4.93l1.41 1.41M18.66 18.66l1.41 1.41M12 2v2m0 16v2"/>
+        </svg>
+        <span>System</span>
+      </button>
+  </nav>
+
+  <!-- ══ Main content ══════════════════════════════════════════════════════ -->
+  <main class="admin-main">
+
+    <!-- ── Health ─────────────────────────────────────────────────────── -->
+    @if (activeTab() === 'health') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">System Health</h1>
+            <p class="pane-sub">Real-time status of all backend modules.</p>
+          </div>
+          <button class="btn-refresh" (click)="loadHealth()" [disabled]="healthLoading()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="healthLoading()">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Refresh
+          </button>
+        </div>
+
+        @if (healthError()) {
+          <div class="alert-error">{{ healthError() }}</div>
+        }
+
+        @if (health()) {
+          <div class="health-summary" [class]="'summary-' + health()!.status">
+            <div class="summary-dot"></div>
+            <span class="summary-label">Overall: <strong>{{ health()!.status | uppercase }}</strong></span>
+            <span class="summary-count">{{ health()!.module_count }} modules monitored</span>
+          </div>
+
+          <div class="module-grid">
+            @for (m of moduleHealthEntries(); track m.id) {
+              <div class="module-card" [class]="healthStatusClass(m.status)">
+                <div class="mc-header">
+                  <span class="mc-status-dot"></span>
+                  <span class="mc-name">{{ m.id }}</span>
+                  <span class="mc-badge">{{ m.status }}</span>
+                </div>
+                @if (m.message) {
+                  <p class="mc-message">{{ m.message }}</p>
+                }
+              </div>
+            }
+          </div>
+        } @else if (healthLoading()) {
+          <div class="loading-state">
+            <div class="spinner-lg"></div>
+            <span>Loading health data…</span>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ── Users ──────────────────────────────────────────────────────── -->
+    @if (activeTab() === 'users') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">User Management</h1>
+            <p class="pane-sub">Create, promote, disable, or remove user accounts.</p>
+          </div>
+          <button class="btn-primary" (click)="showCreateUser.set(true)" [disabled]="showCreateUser()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New user
+          </button>
+        </div>
+
+        @if (usersError()) {
+          <div class="alert-error">{{ usersError() }}</div>
+        }
+
+        <!-- Create user form -->
+        @if (showCreateUser()) {
+          <div class="inset-form">
+            <h3 class="form-title">Create user</h3>
+            <form [formGroup]="createUserForm" (ngSubmit)="submitCreateUser()" class="form-grid">
+              <div class="form-field">
+                <label>Username</label>
+                <input formControlName="username" placeholder="e.g. alice" autocomplete="off"/>
+                @if (createUserForm.get('username')?.invalid && createUserForm.get('username')?.touched) {
+                  <span class="field-error">Min. 3 characters, alphanumeric</span>
+                }
+              </div>
+              <div class="form-field">
+                <label>Password</label>
+                <input type="password" formControlName="password" placeholder="Min. 8 characters" autocomplete="new-password"/>
+                @if (createUserForm.get('password')?.invalid && createUserForm.get('password')?.touched) {
+                  <span class="field-error">Min. 8 characters required</span>
+                }
+              </div>
+              <div class="form-field form-field--check">
+                <label class="check-label">
+                  <input type="checkbox" formControlName="is_admin"/>
+                  <span>Grant admin privileges</span>
+                </label>
+              </div>
+              @if (createUserError()) {
+                <div class="alert-error form-error-inline">{{ createUserError() }}</div>
+              }
+              <div class="form-actions">
+                <button type="button" class="btn-ghost" (click)="showCreateUser.set(false); createUserError.set(null)">Cancel</button>
+                <button type="submit" class="btn-primary" [disabled]="createUserForm.invalid || createUserLoading()">
+                  @if (createUserLoading()) { <span class="spinner-sm"></span> }
+                  Create
+                </button>
+              </div>
+            </form>
+          </div>
+        }
+
+        <!-- Users table -->
+        @if (usersLoading()) {
+          <div class="loading-state"><div class="spinner-lg"></div><span>Loading users…</span></div>
+        } @else if (users().length) {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Created</th>
+                  <th class="th-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (user of users(); track user.id) {
+                  <tr [class.row-self]="isSelf(user)">
+                    <td>
+                      <span class="user-cell">
+                        <span class="user-avatar-sm">{{ user.username.charAt(0).toUpperCase() }}</span>
+                        {{ user.username }}
+                        @if (isSelf(user)) { <span class="self-tag">you</span> }
+                      </span>
+                    </td>
+                    <td>
+                      @if (user.is_admin) {
+                        <span class="badge badge-admin">Admin</span>
+                      } @else {
+                        <span class="badge badge-user">User</span>
+                      }
+                    </td>
+                    <td>
+                      @if (user.is_active) {
+                        <span class="badge badge-ok">Active</span>
+                      } @else {
+                        <span class="badge badge-off">Disabled</span>
+                      }
+                    </td>
+                    <td class="td-date">{{ user.created_at * 1000 | date:'dd MMM yyyy' }}</td>
+                    <td class="td-actions">
+                      <button class="btn-icon" (click)="openEdit(user)" title="Edit">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                        </svg>
+                      </button>
+                      @if (!isSelf(user)) {
+                        <button class="btn-icon btn-icon--danger" (click)="confirmDelete(user.id)" title="Delete">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/>
+                            <path d="M10 11v6m4-6v6"/><path d="M9 6V4h6v2"/>
+                          </svg>
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ── Modules config ─────────────────────────────────────────────── -->
+    @if (activeTab() === 'modules') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">Module Configuration</h1>
+            <p class="pane-sub">Set global credentials and settings for each module (OAuth apps, API keys…)</p>
+          </div>
+          <button class="btn-refresh" (click)="loadModules()" [disabled]="modulesLoading()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="modulesLoading()">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Refresh
+          </button>
+        </div>
+
+        @if (modulesError()) {
+          <div class="alert-error">{{ modulesError() }}</div>
+        }
+
+        @if (modulesLoading()) {
+          <div class="loading-state"><div class="spinner-lg"></div><span>Loading modules…</span></div>
+        } @else {
+          <div class="module-list">
+            @for (mod of modules(); track mod.id) {
+              <div class="mod-accordion" [class.expanded]="expandedModule() === mod.id">
+                <button class="mod-header" (click)="toggleModule(mod.id)">
+                  <div class="mod-header-left">
+                    <span class="mod-status-dot" [class]="healthStatusClass(mod.health.status || 'degraded')"></span>
+                    <span class="mod-id">{{ mod.id }}</span>
+                    <span class="mod-version">v{{ mod.version || '1.0.0' }}</span>
+                    @if (moduleNeedsSetup(mod)) {
+                      <span class="mod-version">setup requis ({{ moduleMissingSetupCount(mod) }})</span>
+                    }
+                    @if (mod.description) {
+                      <span class="mod-desc">{{ mod.description }}</span>
+                    }
+                  </div>
+                  <div class="mod-header-right">
+                    @if (moduleConfigSuccess()[mod.id]) {
+                      <span class="save-ok">Saved ✓</span>
+                    }
+                    <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                  </div>
+                </button>
+
+                @if (expandedModule() === mod.id) {
+                  <div class="mod-body">
+                    @if (moduleNeedsSetup(mod)) {
+                      <p class="config-hint">Configuration globale requise avant connexion utilisateur.</p>
+                    }
+                    @if (moduleConfigKeys(mod).length === 0) {
+                      <p class="no-config">No configurable fields for this module.</p>
+                    } @else {
+                      <div class="config-grid">
+                        @for (key of moduleConfigKeys(mod); track key) {
+                          <div class="config-field">
+                            <label class="config-label">
+                              {{ getFieldLabel(mod, key) }}
+                              @if (isSecret(key)) { <span class="secret-tag">secret</span> }
+                            </label>
+                            @if (getFieldDescription(mod, key)) {
+                              <p class="config-hint">{{ getFieldDescription(mod, key) }}</p>
+                            }
+                            @if (isJsonConfigField(mod.id, key)) {
+                              <textarea
+                                class="config-input config-input--json"
+                                [value]="getConfigEdit(mod.id, key)"
+                                (input)="setConfigEdit(mod.id, key, $any($event.target).value)"
+                                placeholder='{"gmail":{"client_id":"...","client_secret":"..."}}'
+                                autocomplete="off"
+                              ></textarea>
+                            } @else {
+                              <input
+                                [type]="isSecret(key) ? 'password' : 'text'"
+                                class="config-input"
+                                [value]="getConfigEdit(mod.id, key)"
+                                (input)="setConfigEdit(mod.id, key, $any($event.target).value)"
+                                [placeholder]="isSecret(key) ? '••••••••' : 'Enter value'"
+                                autocomplete="off"
+                              />
+                            }
+                          </div>
+                        }
+                      </div>
+                      <div class="mod-save-row">
+                        <button class="btn-primary" (click)="saveModuleConfig(mod)" [disabled]="moduleConfigSaving()[mod.id]">
+                          @if (moduleConfigSaving()[mod.id]) { <span class="spinner-sm"></span> }
+                          Save configuration
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ── Logs ───────────────────────────────────────────────────────── -->
+    @if (activeTab() === 'logs') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">Logs backend et gateways Hermes</h1>
+            <p class="pane-sub">Inspectez le backend Hermes et les gateways Hermes de chaque utilisateur.</p>
+          </div>
+          <button class="btn-refresh" (click)="loadLogs()" [disabled]="logsLoading()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="logsLoading()">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Refresh
+          </button>
+        </div>
+
+        @if (logsError()) {
+          <div class="alert-error">{{ logsError() }}</div>
+        }
+
+        @if (logsLoading() && !logs()) {
+          <div class="loading-state"><div class="spinner-lg"></div><span>Loading logs…</span></div>
+        } @else if (logs()) {
+          <div class="logs-layout">
+            <aside class="logs-source-panel">
+              <div class="logs-source-head">
+                <span>Sources</span>
+                <small>{{ logSources().length }} disponible(s)</small>
+              </div>
+              <button
+                class="log-source-card"
+                *ngFor="let source of logSources()"
+                [class.active]="selectedLogId() === source.id"
+                [class.missing]="!source.exists"
+                type="button"
+                (click)="selectLogSource(source)"
+              >
+                <span class="log-source-card__dot" [class.on]="source.alive || source.type === 'backend'"></span>
+                <span class="log-source-card__main">
+                  <strong>{{ source.label }}</strong>
+                  <small>{{ logSourceStatus(source) }}</small>
+                </span>
+                <span class="log-source-card__size">{{ formatBytes(source.bytes) }}</span>
+              </button>
+            </aside>
+
+            <section class="logs-viewer-card">
+              <div class="logs-toolbar">
+                <div class="logs-toolbar__title">
+                  <span>{{ logs()!.selected?.label || 'Aucune source' }}</span>
+                  <small>{{ logs()!.selected?.path || logs()!.message }}</small>
+                </div>
+                <div class="logs-controls">
+                  <select
+                    [value]="selectedGatewayUserId() || ''"
+                    (change)="selectedLogSource.set('gateway'); selectedGatewayUserId.set($any($event.target).value); loadLogs()"
+                    [disabled]="gatewayLogSources().length === 0"
+                  >
+                    <option value="">Gateway Hermes utilisateur…</option>
+                    <option *ngFor="let source of gatewayLogSources()" [value]="source.user_id || ''">
+                      Utilisateur {{ source.user_id }}
+                    </option>
+                  </select>
+                  <select [value]="logLineCount()" (change)="updateLogLineCount($any($event.target).value); loadLogs()">
+                    <option value="100">100 lignes</option>
+                    <option value="300">300 lignes</option>
+                    <option value="800">800 lignes</option>
+                    <option value="1500">1500 lignes</option>
+                  </select>
+                </div>
+              </div>
+
+              @if (logs()!.selected) {
+                <div class="logs-meta-strip">
+                  <span>Type: <strong>{{ logs()!.selected!.type }}</strong></span>
+                  <span>PID: <strong>{{ logs()!.selected!.pid || '—' }}</strong></span>
+                  <span>Port: <strong>{{ logs()!.selected!.port || '—' }}</strong></span>
+                  <span>Dernière écriture: <strong>{{ logs()!.selected!.updated_at ? (logs()!.selected!.updated_at! * 1000 | date:'dd/MM HH:mm:ss') : '—' }}</strong></span>
+                </div>
+              }
+
+              @if (selectedGatewaySource()) {
+                <div class="gateway-control-panel">
+                  <div class="gateway-control-panel__copy">
+                    <strong>Gestion du gateway Hermes utilisateur {{ selectedGatewaySource()!.user_id }}</strong>
+                    <span>{{ selectedGatewaySource()!.detail || 'Démarrer, arrêter, redémarrer ou déplacer ce gateway Hermes sur un autre port.' }}</span>
+                  </div>
+                  <div class="gateway-control-actions">
+                    <button
+                      type="button"
+                      class="btn-ghost gateway-action"
+                      (click)="runGatewayControl('start')"
+                      [disabled]="gatewayControlDisabled('start')"
+                    >
+                      @if (gatewayActionBusy() === 'start') { <span class="spinner-sm"></span> }
+                      Démarrer Hermes
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-ghost gateway-action"
+                      (click)="runGatewayControl('stop')"
+                      [disabled]="gatewayControlDisabled('stop')"
+                    >
+                      @if (gatewayActionBusy() === 'stop') { <span class="spinner-sm"></span> }
+                      Stopper Hermes
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-primary gateway-action"
+                      (click)="runGatewayControl('restart')"
+                      [disabled]="gatewayControlDisabled('restart')"
+                    >
+                      @if (gatewayActionBusy() === 'restart') { <span class="spinner-sm"></span> }
+                      Redémarrer Hermes
+                    </button>
+                    <label class="gateway-port-field">
+                      <span>Port</span>
+                      <input
+                        type="number"
+                        min="1"
+                        [value]="gatewayPortDraft()"
+                        (input)="gatewayPortDraft.set($any($event.target).value)"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      class="btn-ghost gateway-action"
+                      (click)="runGatewayControl('change_port')"
+                      [disabled]="gatewayControlDisabled('change_port')"
+                    >
+                      @if (gatewayActionBusy() === 'change_port') { <span class="spinner-sm"></span> }
+                      Appliquer le port Hermes
+                    </button>
+                  </div>
+                  @if (gatewayActionError()) {
+                    <div class="gateway-control-error">{{ gatewayActionError() }}</div>
+                  }
+                </div>
+              }
+
+              @if (logsLoading()) {
+                <div class="logs-refreshing"><span class="spinner-sm"></span> Mise à jour…</div>
+              }
+
+              @if (logs()!.lines.length) {
+                <pre class="log-output"><code><span
+                  *ngFor="let line of logs()!.lines; let i = index"
+                  [class]="logLineClass(line)"
+                >{{ i + 1 }}  {{ line }}
+</span></code></pre>
+              } @else {
+                <div class="log-empty">
+                  <strong>Aucune ligne à afficher.</strong>
+                  <span>{{ logs()!.message || 'La source existe, mais elle n’a pas encore écrit de logs.' }}</span>
+                </div>
+              }
+            </section>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ── Runtime LLM ─────────────────────────────────────────────────── -->
+    @if (activeTab() === 'runtime') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">Configuration globale du modèle</h1>
+            <p class="pane-sub">Choix du provider Hermes, secret partagé et application propre aux profils utilisateurs.</p>
+          </div>
+          <button class="btn-refresh" (click)="loadRuntime()" [disabled]="runtimeLoading()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="runtimeLoading()">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Actualiser
+          </button>
+        </div>
+
+        @if (runtimeError()) {
+          <div class="alert-error">{{ runtimeError() }}</div>
+        }
+        @if (runtimeMessage()) {
+          <div class="alert-success">{{ runtimeMessage() }}</div>
+        }
+
+        @if (runtimeLoading() && !runtimeState()) {
+          <div class="loading-state"><div class="spinner-lg"></div><span>Chargement de la configuration runtime…</span></div>
+        } @else if (runtimeState()) {
+          <form class="runtime-layout" [formGroup]="runtimeForm" (ngSubmit)="saveRuntime()">
+            <section class="runtime-card runtime-card--primary">
+              <div class="runtime-card__header">
+                <div>
+                  <span class="runtime-eyebrow">Provider actif</span>
+                  <h2>{{ selectedRuntimeProvider()?.label || runtimeForm.get('provider')?.value }}</h2>
+                  <p>{{ selectedRuntimeProvider()?.notes || 'Configuration Hermes appliquée aux nouveaux gateways et profils existants si demandé.' }}</p>
+                </div>
+                <span class="runtime-source">source: {{ runtimeState()!.config.source || 'admin' }}</span>
+              </div>
+
+              <div class="runtime-grid">
+                <label class="config-field">
+                  <span class="config-label">Provider</span>
+                  <select class="config-input" formControlName="provider" (change)="onRuntimeProviderChange($any($event.target).value)">
+                    @for (provider of runtimeProviders(); track provider.id) {
+                      <option [value]="provider.id">{{ provider.label }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="config-field">
+                  <span class="config-label">Modèle</span>
+                  <input class="config-input" formControlName="model_id" placeholder="ex: gpt-5.4, claude-sonnet-4-6, local-model"/>
+                </label>
+
+                <label class="config-field">
+                  <span class="config-label">Mode d’authentification</span>
+                  <select class="config-input" formControlName="auth_mode">
+                    @for (mode of runtimeAuthModes(); track mode) {
+                      <option [value]="mode">{{ mode === 'oauth' ? 'Compte connecté / OAuth' : (mode === 'none' ? 'Sans secret' : 'Clé API') }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="config-field">
+                  <span class="config-label">Mode API</span>
+                  <select class="config-input" formControlName="api_mode">
+                    <option value="chat_completions">Chat Completions</option>
+                    <option value="responses">Responses</option>
+                    <option value="anthropic_messages">Anthropic Messages</option>
+                  </select>
+                </label>
+
+                <label class="config-field">
+                  <span class="config-label">Reasoning effort</span>
+                  <select class="config-input" formControlName="reasoning_effort">
+                    <option value="">Auto / défaut provider</option>
+                    <option value="none">None</option>
+                    <option value="minimal">Minimal</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="xhigh">XHigh</option>
+                  </select>
+                  <span class="config-hint">Pour Mistral Small, l’API officielle accepte surtout none ou high.</span>
+                </label>
+
+                @if (runtimeSupportsBaseUrl()) {
+                  <label class="config-field config-field--wide">
+                    <span class="config-label">Base URL</span>
+                    <input class="config-input" formControlName="base_url" placeholder="http://host.docker.internal:11434/v1 ou https://proxy.example/v1"/>
+                    <span class="config-hint">Utilisé pour les endpoints OpenAI-compatible ou providers locaux.</span>
+                  </label>
+                }
+
+                @if (runtimeNeedsApiKey()) {
+                  <label class="config-field config-field--wide">
+                    <span class="config-label">
+                      Secret provider
+                      @if (runtimeState()!.config.api_key_set) { <span class="secret-tag">déjà configuré</span> }
+                    </span>
+                    <input class="config-input" type="password" formControlName="api_key" placeholder="Laisser vide pour conserver le secret actuel"/>
+                  </label>
+                  <label class="runtime-check">
+                    <input type="checkbox" formControlName="clear_api_key"/>
+                    <span>Supprimer le secret enregistré</span>
+                  </label>
+                }
+
+                <label class="config-field">
+                  <span class="config-label">Contexte max</span>
+                  <input class="config-input" type="number" min="1024" formControlName="context_length"/>
+                </label>
+
+                <label class="config-field config-field--wide">
+                  <span class="config-label">Variables avancées</span>
+                  <textarea class="config-input runtime-textarea" formControlName="extra_env_text" placeholder="OPTION=value&#10;AUTRE_OPTION=value"></textarea>
+                  <span class="config-hint">Optionnel. Sert uniquement aux variables Hermes/provider qui n’ont pas encore de champ dédié.</span>
+                </label>
+              </div>
+
+              <div class="runtime-apply-box">
+                <label class="runtime-check">
+                  <input type="checkbox" formControlName="apply_to_existing_profiles"/>
+                  <span>Appliquer aux profils Hermes existants</span>
+                </label>
+                <label class="runtime-check">
+                  <input type="checkbox" formControlName="restart_gateways"/>
+                  <span>Redémarrer les gateways concernés après sauvegarde</span>
+                </label>
+              </div>
+
+              <div class="form-actions runtime-actions">
+                <button type="button" class="btn-ghost" (click)="loadRuntime()" [disabled]="runtimeLoading() || runtimeSaving()">Annuler les changements</button>
+                <button type="submit" class="btn-primary" [disabled]="runtimeForm.invalid || runtimeSaving()">
+                  @if (runtimeSaving()) { <span class="spinner-sm"></span> }
+                  Enregistrer la configuration
+                </button>
+              </div>
+            </section>
+
+            <aside class="runtime-side">
+              <section class="runtime-card">
+                <span class="runtime-eyebrow">Compte ChatGPT</span>
+                <h3>OpenAI Codex OAuth</h3>
+                <p>
+                  Hermes supporte le provider <strong>openai-codex</strong> avec connexion ChatGPT,
+                  sans clé API. Les tokens sont stockés côté Hermes dans son auth store.
+                </p>
+                <div class="runtime-auth-state" [class.on]="codexAuthConfigured()">
+                  <span></span>
+                  {{ codexAuthConfigured() ? 'Compte connecté' : 'Non connecté ou non détecté' }}
+                </div>
+                <div class="runtime-side-actions">
+                  <button type="button" class="btn-primary" (click)="startCodexLogin()" [disabled]="codexLoginBusy()">
+                    @if (codexLoginBusy()) { <span class="spinner-sm"></span> }
+                    Lancer la connexion
+                  </button>
+                  <button type="button" class="btn-ghost" (click)="refreshCodexLogs()" [disabled]="codexLogsLoading()">
+                    @if (codexLogsLoading()) { <span class="spinner-sm spinner-sm--muted"></span> }
+                    Voir le journal
+                  </button>
+                </div>
+                @if (codexLogs()) {
+                  <div class="runtime-log-box">
+                    <small>{{ codexLogs()!.path }}</small>
+                    @if (codexLogs()!.lines.length) {
+                      <pre><code><span *ngFor="let line of codexLogs()!.lines">{{ line }}
+</span></code></pre>
+                    } @else {
+                      <p>Aucune ligne pour l’instant. Relancez l’actualisation après quelques secondes.</p>
+                    }
+                  </div>
+                }
+              </section>
+
+              <section class="runtime-card">
+                <span class="runtime-eyebrow">Stockage</span>
+                <h3>Configuration persistée</h3>
+                <p>{{ runtimeState()!.storage_path || 'Chemin de configuration non exposé.' }}</p>
+                <ul class="runtime-facts">
+                  <li>Lecture admin: secrets masqués.</li>
+                  <li>Écriture profil: `.env` + `config.yaml` Hermes.</li>
+                  <li>Hooks, cron et zones Hermes non gérées restent conservés.</li>
+                </ul>
+              </section>
+            </aside>
+          </form>
+        }
+      </div>
+    }
+
+    <!-- ── System ─────────────────────────────────────────────────────── -->
+    @if (activeTab() === 'system') {
+      <div class="tab-pane">
+        <div class="pane-header">
+          <div class="pane-title-group">
+            <h1 class="pane-title">System Info</h1>
+            <p class="pane-sub">Runtime environment and sanitized configuration snapshot.</p>
+          </div>
+          <button class="btn-refresh" (click)="loadSystem()" [disabled]="systemLoading()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" [class.spinning]="systemLoading()">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+            Refresh
+          </button>
+        </div>
+
+        @if (systemError()) {
+          <div class="alert-error">{{ systemError() }}</div>
+        }
+
+        @if (systemLoading()) {
+          <div class="loading-state"><div class="spinner-lg"></div><span>Loading system info…</span></div>
+        } @else if (systemInfo()) {
+          <div class="sys-meta-grid">
+            <div class="sys-meta-card">
+              <span class="smc-label">Python</span>
+              <span class="smc-value">{{ systemInfo()!.python_version.split(' ')[0] }}</span>
+            </div>
+            <div class="sys-meta-card">
+              <span class="smc-label">PID</span>
+              <span class="smc-value">{{ systemInfo()!.pid }}</span>
+            </div>
+            <div class="sys-meta-card">
+              <span class="smc-label">Platform</span>
+              <span class="smc-value smc-value--sm">{{ systemInfo()!.platform }}</span>
+            </div>
+          </div>
+
+          <div class="sys-settings-header">
+            <h2 class="section-title">Settings</h2>
+            <input
+              class="filter-input"
+              placeholder="Filter keys…"
+              [value]="systemFilter()"
+              (input)="systemFilter.set($any($event.target).value)"
+            />
+          </div>
+
+          <div class="settings-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Key</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                @for (row of filteredSettings(); track row.key) {
+                  <tr>
+                    <td class="setting-key">{{ row.key }}</td>
+                    <td class="setting-val">{{ row.value ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+
+  </main>
+</div>
+
+<!-- ══ Edit user modal ══════════════════════════════════════════════════ -->
+@if (editingUser()) {
+  <div class="modal-backdrop" (click)="closeEdit()">
+    <div class="modal modal--user-edit" [class.modal--wide]="storageManagerOpen()" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Edit — {{ editingUser()!.username }}</h2>
+        <button class="modal-close" (click)="closeEdit()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label>New password <span class="optional">(leave blank to keep current)</span></label>
+          <input type="password" [ngModel]="editPassword" (ngModelChange)="editPassword = $event" placeholder="Min. 8 characters" autocomplete="new-password"/>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-info">
+            <span class="toggle-label">Active account</span>
+            <span class="toggle-hint">Disabled users cannot log in</span>
+          </div>
+          <button class="toggle-btn" [class.on]="editingUser()!.is_active" (click)="toggleEditField('is_active')">
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
+        @if (!isSelf(editingUser()!)) {
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-label">Administrator</span>
+              <span class="toggle-hint">Full access to admin panel</span>
+            </div>
+            <button class="toggle-btn" [class.on]="editingUser()!.is_admin" (click)="toggleEditField('is_admin')">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+        }
+
+        <div class="admin-storage-entry">
+          <div class="admin-storage-entry__head">
+            <div class="toggle-info">
+              <span class="toggle-label">Storage footprint</span>
+              <span class="toggle-hint">Gateway Hermes, workspaces, sessions agents et données modules</span>
+            </div>
+            <button class="btn-ghost btn-ghost--compact" type="button" (click)="openStorageManager()">
+              Gérer le stockage
+            </button>
+          </div>
+          @if (userStorageLoading()) {
+            <div class="toggle-hint">Loading storage metrics…</div>
+          } @else if (userStorageError()) {
+            <div class="field-error">{{ userStorageError() }}</div>
+          } @else if (userStorage()) {
+            <div class="admin-storage-mini-grid">
+              <div>
+                <span>Gateway Hermes total</span>
+                <strong>{{ formatBytes(userStorage()!.totals.gateway_bytes) }}</strong>
+              </div>
+              <div>
+                <span>Workspaces</span>
+                <strong>{{ formatBytes(userStorage()!.totals.workspaces_bytes) }}</strong>
+              </div>
+              <div>
+                <span>Sessions agents</span>
+                <strong>{{ formatBytes(userStorage()!.totals.sessions_bytes) }}</strong>
+              </div>
+            </div>
+            @if (userStorage()!.workspaces.length || userStorage()!.sessions_by_agent.length) {
+              <p class="admin-storage-entry__hint">
+                {{ userStorage()!.workspaces.length }} workspace(s),
+                {{ userStorage()!.sessions_by_agent.length }} groupe(s) de sessions agents.
+              </p>
+            }
+          }
+
+          @if (storageManagerOpen()) {
+            <section class="admin-storage-manager">
+              @if (storageReportLoading()) {
+                <div class="admin-storage-state">
+                  <span class="spinner-sm spinner-sm--muted"></span>
+                  Lecture du stockage utilisateur…
+                </div>
+              } @else if (storageReportError()) {
+                <div class="admin-storage-state admin-storage-state--error">
+                  <span>{{ storageReportError() }}</span>
+                  <button class="btn-ghost btn-ghost--compact" type="button" (click)="loadUserStorageReport()">Réessayer</button>
+                </div>
+              } @else if (storageReport(); as storageData) {
+                <div class="admin-storage-hero">
+                  <div>
+                    <span class="admin-storage-eyebrow">Gestion storage utilisateur</span>
+                    <h3>{{ formatBytes(storageData.total_used_bytes) }} utilisés</h3>
+                    <p>
+                      Vue simplifiée pour nettoyer les éléments courants, avec détail ouvrable
+                      quand il faut cibler une discussion, une tâche, une recherche ou un workspace.
+                    </p>
+                  </div>
+                  <div class="admin-storage-hero__actions">
+                    <button class="btn-ghost btn-ghost--compact" type="button" (click)="loadUserStorageReport()" [disabled]="storageReportLoading() || storageMaintenanceBusy()">
+                      Actualiser
+                    </button>
+                    @if (!storageData.max_bytes) {
+                      <span>Aucun quota configuré</span>
+                    } @else {
+                      <span>{{ storageData.quota_mb }} MB de quota</span>
+                    }
+                  </div>
+                </div>
+
+                @if (storageMaintenanceMessage()) {
+                  <p class="admin-storage-maintenance-message">{{ storageMaintenanceMessage() }}</p>
+                }
+
+                <div class="admin-storage-overview-grid">
+                  @for (card of storageOverviewCards(storageData); track card.id) {
+                    <article class="admin-storage-card admin-storage-card--{{ card.tone }}">
+                      <div class="admin-storage-card__top">
+                        <span>{{ card.title }}</span>
+                        <strong>{{ formatBytes(card.bytes) }}</strong>
+                      </div>
+                      <h4>{{ card.shortLabel }}</h4>
+                      <p>{{ card.description }}</p>
+                      <div class="admin-storage-card__actions">
+                        @if (card.action) {
+                          <button
+                            type="button"
+                            class="admin-storage-primary-action"
+                            (click)="runStorageCardMaintenance(card)"
+                            [disabled]="storageCardDisabled(card)"
+                          >
+                            @if (storageMaintenanceBusy()) { <span class="spinner-sm"></span> }
+                            {{ card.actionLabel }}
+                          </button>
+                        }
+                        <button type="button" class="admin-storage-detail-toggle" (click)="toggleStorageDetails(card.id)">
+                          {{ isStorageDetailsOpen(card.id) ? 'Masquer le détail' : 'Voir le détail' }}
+                        </button>
+                      </div>
+
+                      @if (isStorageDetailsOpen(card.id)) {
+                        <div class="admin-storage-card-details">
+                          @for (section of detailSectionsFor(card, storageData); track section.id) {
+                            <div class="admin-storage-detail-section">
+                              <div class="admin-storage-detail-section__head">
+                                <span>{{ section.label }}</span>
+                                <strong>{{ formatBytes(section.bytes) }}</strong>
+                              </div>
+                              @if (storageSectionItems(section).length > 0) {
+                                <div class="admin-storage-record-list">
+                                  @for (item of storageSectionItems(section); track item.id) {
+                                    <div class="admin-storage-record-row">
+                                      <div class="admin-storage-record-row__copy">
+                                        <strong>{{ recordLabel(item) }}</strong>
+                                        <span>{{ recordDetail(item) || item.path || 'Aucun détail' }}</span>
+                                      </div>
+                                      @if (item.bytes !== undefined) {
+                                        <span class="admin-storage-record-row__size">{{ formatBytes(item.bytes || 0) }}</span>
+                                      }
+                                      @if (section.id === 'workspaces') {
+                                        <button type="button" class="admin-storage-row-action" (click)="runUserStorageMaintenance('delete_workspace', [item.id])" [disabled]="storageMaintenanceBusy()">Nettoyer</button>
+                                      }
+                                      @if (section.id === 'chat-conversations') {
+                                        <button type="button" class="admin-storage-row-action" (click)="runUserStorageMaintenance('delete_chat_conversations', [item.id])" [disabled]="storageMaintenanceBusy()">Supprimer</button>
+                                      }
+                                      @if (section.id === 'scheduler-tasks') {
+                                        <button type="button" class="admin-storage-row-action" (click)="runUserStorageMaintenance('delete_scheduler_tasks', [item.id])" [disabled]="storageMaintenanceBusy()">Supprimer</button>
+                                      }
+                                      @if (section.id === 'research-sessions') {
+                                        <button type="button" class="admin-storage-row-action" (click)="runUserStorageMaintenance('delete_research_sessions', [item.id])" [disabled]="storageMaintenanceBusy()">Supprimer</button>
+                                      }
+                                    </div>
+                                  }
+                                </div>
+                              } @else {
+                                <div class="admin-storage-empty">
+                                  {{ card.count === 0 ? card.emptyLabel : 'Aucun élément individuel à afficher.' }}
+                                </div>
+                              }
+                            </div>
+                          }
+                        </div>
+                      }
+                    </article>
+                  }
+                </div>
+              } @else {
+                <div class="admin-storage-state">
+                  Cliquez sur "Gérer le stockage" pour charger le détail.
+                </div>
+              }
+            </section>
+          }
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" (click)="closeEdit()">Cancel</button>
+        <button class="btn-primary" (click)="saveEdit()" [disabled]="editLoading()">
+          @if (editLoading()) { <span class="spinner-sm"></span> }
+          Save changes
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ══ Delete confirm modal ══════════════════════════════════════════════ -->
+@if (deleteConfirmId() !== null) {
+  <div class="modal-backdrop" (click)="cancelDelete()">
+    <div class="modal modal--sm" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Delete user?</h2>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text">This action is permanent and will immediately revoke all active sessions.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" (click)="cancelDelete()">Cancel</button>
+        <button class="btn-danger" (click)="doDelete(deleteConfirmId()!)">Delete permanently</button>
+      </div>
+    </div>
+  </div>
+}

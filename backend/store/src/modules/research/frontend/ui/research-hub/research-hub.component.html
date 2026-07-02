@@ -1,0 +1,456 @@
+<div class="research-page" [style.--mouse-x]="mouseX" [style.--mouse-y]="mouseY">
+  <div class="research-sidebar-backdrop" *ngIf="showHistory && isMobileViewport" (click)="closeHistoryPanel()"></div>
+
+  <!-- ── Sidebar historique ── -->
+  <aside class="research-sidebar" [class.research-sidebar--hidden]="!showHistory">
+    <div class="sidebar-head">
+      <span class="sidebar-title">Historique</span>
+      <div class="sidebar-head__actions">
+        <button class="icon-btn" (click)="newSearch()" title="Nouvelle recherche">
+          <fa-icon icon="plus"></fa-icon>
+        </button>
+        <button class="icon-btn" (click)="toggleHistoryPanel()" title="Fermer l'historique">
+          <fa-icon icon="xmark"></fa-icon>
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-list" *ngIf="sessions.length; else emptyHistory">
+      <button
+        *ngFor="let s of sessions; trackBy: trackSession"
+        class="history-item"
+        [class.history-item--active]="isActiveSession(s)"
+        (click)="selectSession(s)">
+        <span class="history-item__status" [attr.data-status]="s.status"></span>
+        <span class="history-item__query">{{ s.title || s.query }}</span>
+        <span class="history-item__meta">{{ formatRelative(s.updated_at) }}</span>
+        <button class="history-item__del" (click)="deleteSession(s, $event)" title="Supprimer">
+          <fa-icon icon="trash"></fa-icon>
+        </button>
+      </button>
+    </div>
+    <ng-template #emptyHistory>
+      <p class="sidebar-empty">Aucune recherche.</p>
+    </ng-template>
+  </aside>
+
+  <!-- ── Zone principale ── -->
+  <main class="research-main">
+
+    <!-- Topbar -->
+    <header class="research-topbar">
+      <button class="icon-btn icon-btn--subtle" (click)="toggleHistoryPanel()" title="Historique">
+        <fa-icon [icon]="['fas', showHistory ? 'chevron-left' : 'chevron-right']"></fa-icon>
+        <span>Historique</span>
+      </button>
+      <div class="research-topbar__actions">
+        <button
+          *ngIf="currentSession"
+          class="icon-btn icon-btn--subtle"
+          (click)="newSearch()">
+          <fa-icon icon="plus"></fa-icon>
+          <span>Nouvelle</span>
+        </button>
+        <button class="icon-btn icon-btn--subtle" (click)="showPreferences = !showPreferences">
+          <fa-icon icon="sliders"></fa-icon>
+          <span>Préférences</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Zone de contenu -->
+    <div class="research-content">
+
+      <!-- État vide / composer -->
+      <div class="research-composer" *ngIf="!currentSession && !isRunning">
+        <div class="composer-float">
+        <div class="composer-inner">
+          <div class="composer-icon-wrap">
+            <div class="composer-orbit"></div>
+            <div class="composer-orbit composer-orbit--2"></div>
+            <div class="composer-icon">
+              <fa-icon icon="magnifying-glass"></fa-icon>
+            </div>
+          </div>
+          <p class="composer-eyebrow">Recherche approfondie</p>
+          <h1 class="composer-title">Explorez<br>en profondeur</h1>
+          <p class="composer-subtitle">
+            Synthèse multi-sources avec citations et recoupement automatique.
+          </p>
+          <div class="composer-features">
+            <span class="composer-feature-chip">
+              <fa-icon icon="globe"></fa-icon>
+              Multi-sources web
+            </span>
+            <span class="composer-feature-chip">
+              <fa-icon icon="link"></fa-icon>
+              Citations auto
+            </span>
+            <span class="composer-feature-chip">
+              <fa-icon icon="book-open"></fa-icon>
+              Synthèse structurée
+            </span>
+          </div>
+          <div class="composer-input-wrap">
+            <textarea
+              #queryInput
+              class="composer-textarea"
+              [(ngModel)]="query"
+              (keydown)="onQueryKeydown($event)"
+              placeholder="Que voulez-vous rechercher ?"
+              rows="3"
+              autofocus></textarea>
+            <button
+              class="composer-send"
+              (click)="runResearch()"
+              [disabled]="!query.trim()">
+              <fa-icon icon="arrow-right"></fa-icon>
+            </button>
+          </div>
+          <span class="composer-hint">Ctrl + Entrée pour lancer</span>
+        </div>
+        </div>
+      </div>
+
+      <!-- Vue session active -->
+      <div class="research-session" *ngIf="currentSession || isRunning">
+
+        <!-- En-tête de la session -->
+        <div class="session-header" *ngIf="currentSession">
+          <h2 class="session-query">{{ currentSession.title || currentSession.query }}</h2>
+          <div class="session-badges">
+            <span class="sources-badge" *ngIf="currentSession.source_count">
+              {{ currentSession.source_count }} source{{ currentSession.source_count > 1 ? 's' : '' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Barre de progression en cours -->
+        <div class="research-live" *ngIf="isRunning">
+          <div class="live-status">
+            <div class="live-pulse-wrap">
+              <span class="live-pulse-dot"></span>
+              <span class="live-pulse-dot live-pulse-dot--2"></span>
+              <span class="live-pulse-dot live-pulse-dot--3"></span>
+            </div>
+            <span>{{ statusLabel || 'Recherche en cours…' }}</span>
+          </div>
+
+          <!-- Timeline du workflow -->
+          <div class="workflow-timeline">
+            <div
+              class="workflow-step"
+              *ngFor="let step of workflowSteps; let i = index"
+              [attr.data-state]="phaseState(i)">
+              <span class="workflow-step__node">
+                <fa-icon [icon]="step.icon"></fa-icon>
+              </span>
+              <span class="workflow-step__label">{{ step.label }}</span>
+            </div>
+          </div>
+
+          <!-- Compteurs en direct -->
+          <div class="workflow-metrics" *ngIf="metrics">
+            <div class="metric-pill">
+              <span class="metric-pill__value">{{ metrics.urls_found }}</span>
+              <span class="metric-pill__label">sources trouvées</span>
+            </div>
+            <div class="metric-pill" *ngIf="metrics.urls_selected">
+              <span class="metric-pill__value">{{ metrics.urls_selected }}</span>
+              <span class="metric-pill__label">sélectionnées</span>
+            </div>
+            <div class="metric-pill" *ngIf="metrics.claims">
+              <span class="metric-pill__value">{{ metrics.claims }}</span>
+              <span class="metric-pill__label">faits extraits</span>
+            </div>
+            <div class="metric-pill" *ngIf="metrics.batches">
+              <span class="metric-pill__value">{{ metrics.batch }}/{{ metrics.batches }}</span>
+              <span class="metric-pill__label">lots</span>
+            </div>
+          </div>
+
+          <!-- Journal du workflow -->
+          <div class="workflow-log" *ngIf="notes.length">
+            <div class="workflow-log__line" *ngFor="let note of notes">
+              <span class="workflow-log__bullet"></span>
+              <span class="workflow-log__text">{{ note.text }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Erreur -->
+        <div class="research-error" *ngIf="error && !isRunning">
+          <fa-icon icon="triangle-exclamation"></fa-icon>
+          <span>{{ error }}</span>
+        </div>
+
+        <!-- Résultat : interface rapport-centrée -->
+        <ng-container *ngIf="getNormalizedResult() as result">
+          <div class="report-layout" [class.report-layout--panel-open]="activePanel">
+
+            <!-- ░░ Rapport central ░░ -->
+            <article class="report-main">
+
+              <header class="report-head">
+                <div class="report-head__row">
+                  <span class="report-status" [attr.data-confidence]="result.confidenceLevel">
+                    <fa-icon icon="gauge-high"></fa-icon>
+                    {{ result.statusLabel }}
+                    <span class="report-status__sep" *ngIf="result.confidenceLevel">·</span>
+                    <span *ngIf="result.confidenceLevel">{{ confidenceLabel(result.confidenceLevel) }}</span>
+                  </span>
+                  <div class="report-stats">
+                    <span class="report-stat" *ngIf="result.sources.length" title="Sources">
+                      <fa-icon icon="link"></fa-icon> {{ result.sources.length }}
+                    </span>
+                    <span class="report-stat" *ngIf="result.keyFindings.length" title="Points clés">
+                      <fa-icon icon="quote-left"></fa-icon> {{ result.keyFindings.length }}
+                    </span>
+                  </div>
+                </div>
+                <h1 class="report-title">{{ currentSession?.title || currentSession?.query }}</h1>
+              </header>
+
+              <!-- Synthèse en exergue -->
+              <section class="report-lead" *ngIf="result.executiveSummary.length">
+                <ul class="report-lead__list">
+                  <li *ngFor="let point of result.executiveSummary" [innerHTML]="renderMarkdown(point)"></li>
+                </ul>
+              </section>
+
+              <!-- Corps du rapport -->
+              <section
+                class="report-doc markdown-content"
+                *ngIf="result.bodyMarkdown"
+                [innerHTML]="renderMarkdown(result.bodyMarkdown)"></section>
+
+              <!-- Points clés : cartes qui se déballent au survol -->
+              <section class="findings" *ngIf="result.keyFindings.length">
+                <h2 class="findings__title"><fa-icon icon="quote-left"></fa-icon> Points clés</h2>
+                <div class="findings__grid">
+                  <article
+                    class="finding"
+                    *ngFor="let finding of result.keyFindings; let i = index"
+                    [class.finding--expandable]="finding.sources?.length">
+                    <div class="finding__face">
+                      <span class="finding__index">{{ i + 1 }}</span>
+                      <span class="finding__text markdown-content" [innerHTML]="renderMarkdown(finding.text)"></span>
+                      <fa-icon class="finding__chev" icon="chevron-down" *ngIf="finding.sources?.length"></fa-icon>
+                    </div>
+                    <div class="finding__drawer" *ngIf="finding.sources?.length">
+                      <div class="finding__drawer-inner">
+                        <span class="finding__drawer-label"><fa-icon icon="link"></fa-icon> Sources</span>
+                        <span class="finding__refs">
+                          <span class="source-ref" *ngFor="let src of finding.sources">{{ src }}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </section>
+            </article>
+
+            <!-- ░░ Satellites autour du rapport ░░ -->
+            <aside class="report-aside">
+
+              <!-- Panneau flottant -->
+              <div class="satellite-panel" *ngIf="currentSatellite(result) as sat" [attr.data-tone]="sat.tone">
+                <header class="satellite-panel__head">
+                  <span class="satellite-panel__title">
+                    <fa-icon [icon]="sat.icon"></fa-icon> {{ sat.label }}
+                    <span class="satellite-panel__count" *ngIf="sat.count">{{ sat.count }}</span>
+                  </span>
+                  <button type="button" class="satellite-panel__close" (click)="closePanel()" title="Fermer">
+                    <fa-icon icon="xmark"></fa-icon>
+                  </button>
+                </header>
+                <div class="satellite-panel__body">
+
+                  <ul class="panel-list" *ngIf="activePanel === 'confidence'">
+                    <li class="panel-empty" *ngIf="!result.confidenceDetails.length">
+                      Confiance {{ confidenceLabel(result.confidenceLevel) || '—' }}. Aucun détail fourni.
+                    </li>
+                    <li *ngFor="let d of result.confidenceDetails" [innerHTML]="renderMarkdown(d)"></li>
+                  </ul>
+
+                  <ul class="panel-sources" *ngIf="activePanel === 'sources'">
+                    <li *ngFor="let src of result.sources" class="panel-source">
+                      <span class="panel-source__id">{{ src.id }}</span>
+                      <div class="panel-source__main">
+                        <a
+                          *ngIf="src.url; else noLink"
+                          [href]="src.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="panel-source__title">
+                          {{ src.title }}
+                          <fa-icon icon="link"></fa-icon>
+                        </a>
+                        <ng-template #noLink>
+                          <span class="panel-source__title panel-source__title--nolink">{{ src.title }}</span>
+                        </ng-template>
+                        <span class="panel-source__meta">
+                          <span *ngIf="src.domain">{{ src.domain }}</span>
+                          <span *ngIf="src.date && src.date !== 'unknown'">{{ src.date }}</span>
+                        </span>
+                      </div>
+                    </li>
+                  </ul>
+
+                  <ul class="panel-list panel-list--warn" *ngIf="activePanel === 'conflicts'">
+                    <li *ngFor="let item of result.conflictsGaps" [innerHTML]="renderMarkdown(item)"></li>
+                  </ul>
+
+                  <ul class="panel-list" *ngIf="activePanel === 'missing'">
+                    <li *ngFor="let item of result.missingInfo" [innerHTML]="renderMarkdown(item)"></li>
+                  </ul>
+
+                  <ul class="panel-list" *ngIf="activePanel === 'evidence'">
+                    <li *ngFor="let item of result.evidence" [innerHTML]="renderMarkdown(item)"></li>
+                  </ul>
+
+                  <ul class="panel-list" *ngIf="activePanel === 'outputs'">
+                    <li *ngFor="let item of result.outputs" [innerHTML]="renderMarkdown(item)"></li>
+                  </ul>
+
+                  <ul class="panel-list panel-list--danger" *ngIf="activePanel === 'blockers'">
+                    <li *ngFor="let item of result.blockers" [innerHTML]="renderMarkdown(item)"></li>
+                  </ul>
+
+                  <p
+                    class="panel-scope markdown-content"
+                    *ngIf="activePanel === 'scope'"
+                    [innerHTML]="renderMarkdown(result.scope || '')"></p>
+
+                </div>
+              </div>
+
+              <!-- Rail d'icônes -->
+              <nav class="report-rail">
+                <button
+                  *ngFor="let sat of satellites(result)"
+                  type="button"
+                  class="rail-btn"
+                  [class.rail-btn--active]="activePanel === sat.id"
+                  [attr.data-tone]="sat.tone"
+                  (click)="togglePanel(sat.id)"
+                  [title]="sat.label">
+                  <span class="rail-btn__icon">
+                    <fa-icon [icon]="sat.icon"></fa-icon>
+                    <span class="rail-btn__badge" *ngIf="sat.count">{{ sat.count }}</span>
+                  </span>
+                  <span class="rail-btn__label">{{ sat.label }}</span>
+                </button>
+              </nav>
+
+            </aside>
+
+          </div>
+        </ng-container>
+
+        <!-- Réponse Hermes native lorsque le module ne fournit pas de contrat parsé -->
+        <section class="raw-result" *ngIf="shouldShowRawReply()">
+          <div class="raw-result__eyebrow">Réponse Hermes</div>
+          <div class="raw-result__content markdown-content" [innerHTML]="renderMarkdown(getRawReply())"></div>
+        </section>
+
+        <!-- Nouvelle recherche en bas -->
+        <div class="session-composer" *ngIf="!isRunning">
+          <div class="session-input-wrap">
+            <textarea
+              #queryInput
+              class="session-textarea"
+              [(ngModel)]="query"
+              (keydown)="onQueryKeydown($event)"
+              placeholder="Nouvelle recherche…"
+              rows="2"></textarea>
+            <button
+              class="session-send"
+              (click)="runResearch()"
+              [disabled]="!query.trim()">
+              <fa-icon icon="arrow-right"></fa-icon>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ── Panel préférences ── -->
+  <div class="prefs-overlay" *ngIf="showPreferences" (click)="showPreferences = false"></div>
+  <aside class="prefs-panel" [class.prefs-panel--open]="showPreferences">
+    <div class="prefs-head">
+      <span class="prefs-title">Préférences</span>
+      <button class="icon-btn" (click)="showPreferences = false">
+        <fa-icon icon="xmark"></fa-icon>
+      </button>
+    </div>
+
+    <div class="prefs-body">
+
+      <div class="prefs-group">
+        <label class="prefs-label">Langue de réponse</label>
+        <select class="prefs-select" [(ngModel)]="preferences.language">
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+
+      <div class="prefs-group">
+        <label class="prefs-label">Profondeur de recherche</label>
+        <div class="prefs-depth">
+          <button class="depth-btn" [class.depth-btn--active]="preferences.search_depth === 'quick'" (click)="setDepth('quick')">Rapide</button>
+          <button class="depth-btn" [class.depth-btn--active]="preferences.search_depth === 'standard'" (click)="setDepth('standard')">Standard</button>
+          <button class="depth-btn" [class.depth-btn--active]="preferences.search_depth === 'thorough'" (click)="setDepth('thorough')">Approfondie</button>
+          <button class="depth-btn" [class.depth-btn--active]="preferences.search_depth === 'expert'" (click)="setDepth('expert')">Expert</button>
+        </div>
+      </div>
+
+      <div class="prefs-group">
+        <label class="prefs-label">URLs préférées</label>
+        <ul class="url-list" *ngIf="preferences.preferred_urls?.length">
+          <li *ngFor="let url of preferences.preferred_urls || []" class="url-item">
+            <span class="url-item__text">{{ url }}</span>
+            <button class="icon-btn icon-btn--xs" (click)="removeUrl(url)">
+              <fa-icon icon="xmark"></fa-icon>
+            </button>
+          </li>
+        </ul>
+        <div class="url-add">
+          <input
+            type="url"
+            class="prefs-input"
+            [(ngModel)]="newUrl"
+            placeholder="https://example.com"
+            (keydown.enter)="addUrl()" />
+          <button class="icon-btn" (click)="addUrl()">
+            <fa-icon icon="plus"></fa-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="prefs-group">
+        <label class="prefs-label">Instructions personnalisées</label>
+        <textarea
+          class="prefs-textarea"
+          [(ngModel)]="preferences.custom_instructions"
+          placeholder="Ex : priorise les sources francophones, évite Wikipédia…"
+          rows="4"></textarea>
+      </div>
+
+    </div>
+
+    <div class="prefs-foot">
+      <button class="btn-primary" (click)="savePreferences()">
+        <fa-icon icon="check"></fa-icon>
+        Enregistrer
+      </button>
+    </div>
+  </aside>
+
+</div>

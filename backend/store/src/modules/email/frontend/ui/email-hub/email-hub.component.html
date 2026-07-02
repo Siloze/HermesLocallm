@@ -1,0 +1,981 @@
+<div class="email-hub page-offset">
+  <div class="email-content">
+
+    <div class="page-header">
+      <div class="page-title">
+        <fa-icon [icon]="['fas', 'envelope']" class="title-icon"></fa-icon>
+        <h1>Email</h1>
+        <app-page-help [pageTitle]="'Guide — Email'" [sections]="helpSections"></app-page-help>
+        <div class="connection-badge" *ngIf="isConnected">
+          <span class="badge-dot"></span>
+          <span class="badge-email">{{ connectionInfo.email }}</span>
+          <button class="disconnect-btn" (click)="disconnectEmail()" title="Déconnecter">
+            <fa-icon [icon]="['fas', 'link-slash']"></fa-icon>
+          </button>
+        </div>
+      </div>
+      <button class="btn-primary" *ngIf="isConnected" (click)="openCompose()">
+        <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+        Compose
+      </button>
+    </div>
+
+    <nav class="page-tabs" *ngIf="isConnected">
+      <button class="tab-btn" [class.active]="activeTab === 'dashboard'" (click)="setActiveTab('dashboard')">Dashboard</button>
+      <button class="tab-btn" [class.active]="activeTab === 'inbox'" (click)="setActiveTab('inbox')">Inbox</button>
+    </nav>
+
+  <!-- Main Content -->
+  <main class="email-main" *ngIf="isConnected; else connectPrompt">
+
+    <!-- ================================================================ -->
+    <!-- AI Dashboard Tab (default landing) -->
+    <!-- ================================================================ -->
+    <section class="dashboard-section" *ngIf="activeTab === 'dashboard'">
+      <div class="dashboard-scroll">
+        <div class="dashboard-content">
+
+          <!-- ── Hero Stats Bar ─────────────────────────────────────── -->
+          <div class="dash-hero" *ngIf="dailySummary">
+            <div class="dash-stat-card">
+              <div class="dash-stat-icon inbox-icon">
+                <fa-icon [icon]="['fas', 'envelope']"></fa-icon>
+              </div>
+              <div class="dash-stat-info">
+                <span class="dash-stat-value">{{ dailySummary.totalEmails }}</span>
+                <span class="dash-stat-label">Emails aujourd'hui</span>
+              </div>
+            </div>
+            <div class="dash-stat-card" *ngIf="dailySummary.urgentCount">
+              <div class="dash-stat-icon urgent-icon">
+                <fa-icon [icon]="['fas', 'circle-exclamation']"></fa-icon>
+              </div>
+              <div class="dash-stat-info">
+                <span class="dash-stat-value urgent">{{ dailySummary.urgentCount }}</span>
+                <span class="dash-stat-label">Urgents</span>
+              </div>
+            </div>
+            <div class="dash-stat-card" *ngIf="dailySummary.importantCount">
+              <div class="dash-stat-icon important-icon">
+                <fa-icon [icon]="['fas', 'flag']"></fa-icon>
+              </div>
+              <div class="dash-stat-info">
+                <span class="dash-stat-value warn">{{ dailySummary.importantCount }}</span>
+                <span class="dash-stat-label">Importants</span>
+              </div>
+            </div>
+            <div class="dash-stat-card" *ngIf="emails.length">
+              <div class="dash-stat-icon unread-icon">
+                <fa-icon [icon]="['fas', 'inbox']"></fa-icon>
+              </div>
+              <div class="dash-stat-info">
+                <span class="dash-stat-value">{{ emails.length }}</span>
+                <span class="dash-stat-label">Dans la boîte</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Mail command prompt ─────────────────────────────────── -->
+          <div class="mail-command-card">
+            <div class="mail-command-orb">
+              <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+            </div>
+            <div class="mail-command-main">
+              <div class="mail-command-kicker">Assistant boîte mail</div>
+              <h2>Demandez quelque chose sur vos emails</h2>
+              <p>
+                Retrouvez un message, préparez une réponse, analysez une période ou demandez quoi traiter en priorité.
+                L'agent utilisera votre messagerie connectée comme contexte.
+              </p>
+
+              <div class="mail-command-suggestions">
+                <button type="button" (click)="aiPromptText = 'Quels emails dois-je traiter en priorité ce jour ?'">
+                  Priorités du jour
+                </button>
+                <button type="button" (click)="aiPromptText = 'Retrouve les emails qui demandent une réponse et propose les prochaines actions.'">
+                  Réponses à faire
+                </button>
+                <button type="button" (click)="aiPromptText = 'Résume les échanges importants de cette semaine.'">
+                  Résumer la semaine
+                </button>
+              </div>
+
+              <div class="mail-command-input">
+                <fa-icon [icon]="['fas', 'magnifying-glass']"></fa-icon>
+                <textarea
+                  rows="1"
+                  [(ngModel)]="aiPromptText"
+                  placeholder="Ex: Retrouve le dernier mail de l'école 42 et dis-moi ce que je dois faire."
+                  (keydown.enter)="submitAIPrompt(); $event.preventDefault()"
+                ></textarea>
+                <button (click)="submitAIPrompt()" [disabled]="isAIProcessing || !aiPromptText.trim()">
+                  <fa-icon [icon]="['fas', isAIProcessing ? 'circle-notch' : 'paper-plane']" [animation]="isAIProcessing ? 'spin' : undefined"></fa-icon>
+                  <span>{{ isAIProcessing ? 'Analyse…' : 'Envoyer' }}</span>
+                </button>
+              </div>
+
+              <div class="mail-command-response markdown-content" *ngIf="aiResponse || isAIProcessing">
+                <div class="mail-command-loading" *ngIf="isAIProcessing && !aiResponse">
+                  <span></span><span></span><span></span>
+                  <small>Hermes inspecte votre boîte…</small>
+                </div>
+                <div *ngIf="aiResponse" [innerHTML]="renderMarkdown(aiResponse)"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Synthèse IA ─────────────────────────────────────────── -->
+          <div class="digest-card" *ngIf="dailySummary || isLoadingDigest">
+
+            <!-- Card header with gradient -->
+            <div class="digest-card-header">
+              <div class="digest-header-left">
+                <div class="digest-header-icon">
+                  <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+                </div>
+                <div class="digest-header-text">
+                  <span class="digest-title">Synthèse IA</span>
+                  <span class="digest-subtitle">Analyse intelligente de votre journée</span>
+                </div>
+              </div>
+              <div class="digest-header-right">
+                <div class="digest-meta-badges" *ngIf="dailySummary">
+                  <span class="digest-badge total">{{ dailySummary.totalEmails }} emails</span>
+                  <span class="digest-badge urgent" *ngIf="dailySummary.urgentCount">{{ dailySummary.urgentCount }} urgent{{ dailySummary.urgentCount > 1 ? 's' : '' }}</span>
+                  <span class="digest-badge important" *ngIf="dailySummary.importantCount">{{ dailySummary.importantCount }} important{{ dailySummary.importantCount > 1 ? 's' : '' }}</span>
+                </div>
+                <button class="digest-refresh-btn" (click)="loadDailySummary(true)" [disabled]="isLoadingDigest" title="Regénérer">
+                  <fa-icon [icon]="['fas', 'arrows-rotate']" [animation]="isLoadingDigest ? 'spin' : undefined"></fa-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- Loading -->
+            <div class="digest-loading" *ngIf="isLoadingDigest && !dailySummary">
+              <div class="digest-loading-dots">
+                <span></span><span></span><span></span>
+              </div>
+              <span>L'IA analyse votre boîte…</span>
+            </div>
+
+            <div class="digest-body" *ngIf="digestView">
+
+              <!-- Overview text -->
+              <p class="digest-overview">{{ digestView.overview }}</p>
+
+              <!-- Key topics -->
+              <div class="digest-topics-row" *ngIf="digestView.keyTopics.length">
+                <span class="topic-chip" *ngFor="let topic of digestView.keyTopics.slice(0, 8)">
+                  <fa-icon [icon]="['fas', 'tag']"></fa-icon>
+                  {{ topic }}
+                </span>
+              </div>
+
+              <!-- Priority columns -->
+              <div class="digest-priorities" *ngIf="digestView.priorities.urgent.length || digestView.priorities.important.length || digestView.recommendedActions.length">
+
+                <!-- Urgents -->
+                <div class="digest-priority-col urgent-col" *ngIf="digestView.priorities.urgent.length">
+                  <div class="priority-col-header urgent">
+                    <fa-icon [icon]="['fas', 'circle-exclamation']"></fa-icon>
+                    <span>Urgent</span>
+                    <span class="priority-count">{{ digestView.priorities.urgent.length }}</span>
+                  </div>
+                  <div class="priority-items">
+                    <div class="priority-item" *ngFor="let item of digestView.priorities.urgent; trackBy: trackByDigestItem">
+                      <div class="priority-item-bar urgent-bar"></div>
+                      <div class="priority-item-content">
+                        <span class="priority-item-title">{{ item.title }}</span>
+                        <span class="priority-item-meta" *ngIf="item.sender">
+                          <fa-icon [icon]="['fas', 'user']"></fa-icon>
+                          {{ item.sender }}<ng-container *ngIf="item.due"> · {{ item.due }}</ng-container>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Importants -->
+                <div class="digest-priority-col important-col" *ngIf="digestView.priorities.important.length">
+                  <div class="priority-col-header important">
+                    <fa-icon [icon]="['fas', 'flag']"></fa-icon>
+                    <span>Important</span>
+                    <span class="priority-count">{{ digestView.priorities.important.length }}</span>
+                  </div>
+                  <div class="priority-items">
+                    <div class="priority-item" *ngFor="let item of digestView.priorities.important; trackBy: trackByDigestItem">
+                      <div class="priority-item-bar important-bar"></div>
+                      <div class="priority-item-content">
+                        <span class="priority-item-title">{{ item.title }}</span>
+                        <span class="priority-item-meta" *ngIf="item.sender">
+                          <fa-icon [icon]="['fas', 'user']"></fa-icon>
+                          {{ item.sender }}<ng-container *ngIf="item.due"> · {{ item.due }}</ng-container>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="digest-priority-col actions-col" *ngIf="digestView.recommendedActions.length">
+                  <div class="priority-col-header actions">
+                    <fa-icon [icon]="['fas', 'bolt']"></fa-icon>
+                    <span>Actions</span>
+                    <span class="priority-count">{{ digestView.recommendedActions.length }}</span>
+                  </div>
+                  <div class="priority-items">
+                    <div class="priority-item" *ngFor="let action of digestView.recommendedActions; trackBy: trackByDigestAction">
+                      <div class="priority-item-bar"
+                        [class.urgent-bar]="getPriorityClass(action.priority) === 'urgent'"
+                        [class.important-bar]="getPriorityClass(action.priority) === 'important'"
+                        [class.action-bar]="getPriorityClass(action.priority) !== 'urgent' && getPriorityClass(action.priority) !== 'important'">
+                      </div>
+                      <div class="priority-item-content">
+                        <span class="priority-item-title">{{ action.action }}</span>
+                        <span class="priority-item-meta" *ngIf="action.relatedTo">
+                          <fa-icon [icon]="['fas', 'link']"></fa-icon>
+                          {{ action.relatedTo }}<ng-container *ngIf="action.due"> · {{ action.due }}</ng-container>
+                        </span>
+                      </div>
+                      <button
+                        *ngIf="canCreateTaskFromDigest()"
+                        class="action-task-btn"
+                        [class.saved]="getActionState(action) === 'saved'"
+                        [disabled]="getActionState(action) === 'saving' || getActionState(action) === 'saved'"
+                        (click)="createTaskFromAction(action)"
+                        [title]="getActionState(action) === 'saved' ? 'Ajouté aux tâches' : 'Créer une tâche'">
+                        <fa-icon [icon]="['fas', getActionState(action) === 'saved' ? 'check' : 'plus']"></fa-icon>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+              </div><!-- /digest-priorities -->
+            </div><!-- /digest-body -->
+          </div><!-- /digest-card -->
+
+          <!-- ── Emails récents ──────────────────────────────────────── -->
+          <div class="recents-card" *ngIf="emails.length > 0">
+            <div class="recents-header">
+              <div class="recents-header-left">
+                <span class="recents-title">Emails récents</span>
+                <span class="recents-count">{{ emails.length }} messages</span>
+              </div>
+              <button class="recents-view-all" (click)="setActiveTab('inbox')">
+                Voir la boîte de réception <fa-icon [icon]="['fas', 'arrow-right']"></fa-icon>
+              </button>
+            </div>
+
+            <div class="recents-list">
+              <div class="recent-email-row"
+                *ngFor="let email of emails.slice(0, 8); trackBy: trackByEmailId"
+                (click)="selectEmail(email)"
+                [class.unread]="!email.isRead">
+                <!-- Avatar -->
+                <div class="recent-avatar" [style.background-color]="getCategoryColor(email.aiCategory)">
+                  {{ getInitials(email) }}
+                </div>
+                <!-- Main content -->
+                <div class="recent-content">
+                  <div class="recent-row-top">
+                    <span class="recent-from">{{ email.sender.name || email.sender.email }}</span>
+                    <div class="recent-right">
+                      <span class="recent-date">{{ formatDate(email.date) }}</span>
+                      <div class="recent-actions" (click)="$event.stopPropagation()">
+                        <button class="recent-action-btn" (click)="quickSummarize(email)" title="Résumé IA">
+                          <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+                        </button>
+                        <button class="recent-action-btn" (click)="quickReply(email)" title="Réponse IA">
+                          <fa-icon [icon]="['fas', 'reply']"></fa-icon>
+                        </button>
+                        <button class="recent-action-btn" (click)="setAIContext(email)" title="Demander à l'IA">
+                          <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="recent-subject">{{ email.subject }}</div>
+                  <div class="recent-snippet" *ngIf="email.snippet">{{ email.snippet }}</div>
+                </div>
+                <!-- Unread dot -->
+                <div class="recent-unread-dot" *ngIf="!email.isRead"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Analytique ─────────────────────────────────────────── -->
+          <div class="dash-card" *ngIf="analytics || isLoadingAnalytics">
+            <div class="dash-card-header">
+              <div class="dash-card-title">
+                <div class="dash-card-title-icon analytics-icon">
+                  <fa-icon [icon]="['fas', 'chart-bar']"></fa-icon>
+                </div>
+                <div>
+                  <span class="dash-card-title-text">Analytique</span>
+                  <span class="dash-card-title-sub">Statistiques de votre activité email</span>
+                </div>
+              </div>
+              <div class="period-btns">
+                <button [class.active]="analyticsPeriod === 'day'" (click)="loadAnalytics('day')">Jour</button>
+                <button [class.active]="analyticsPeriod === 'week'" (click)="loadAnalytics('week')">Semaine</button>
+                <button [class.active]="analyticsPeriod === 'month'" (click)="loadAnalytics('month')">Mois</button>
+              </div>
+            </div>
+            <div class="dash-card-body">
+
+              <div class="dash-loading" *ngIf="isLoadingAnalytics">
+                <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                <span>Chargement…</span>
+              </div>
+
+              <ng-container *ngIf="analytics && !isLoadingAnalytics">
+                <div class="analytics-kpi-row">
+                  <div class="analytics-kpi">
+                    <div class="analytics-kpi-icon received-icon">
+                      <fa-icon [icon]="['fas', 'inbox']"></fa-icon>
+                    </div>
+                    <div class="analytics-kpi-data">
+                      <span class="analytics-value">{{ analytics.totalReceived }}</span>
+                      <span class="analytics-label">Reçus</span>
+                    </div>
+                  </div>
+                  <div class="analytics-kpi">
+                    <div class="analytics-kpi-icon sent-icon">
+                      <fa-icon [icon]="['fas', 'paper-plane']"></fa-icon>
+                    </div>
+                    <div class="analytics-kpi-data">
+                      <span class="analytics-value">{{ analytics.totalSent }}</span>
+                      <span class="analytics-label">Envoyés</span>
+                    </div>
+                  </div>
+                  <div class="analytics-kpi">
+                    <div class="analytics-kpi-icon response-icon">
+                      <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+                    </div>
+                    <div class="analytics-kpi-data">
+                      <span class="analytics-value">{{ formatResponseTime(analytics.avgResponseTime) }}</span>
+                      <span class="analytics-label">Tps. de réponse</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="analytics-bottom" *ngIf="analytics.categoryBreakdown?.length || analytics.topContacts?.length">
+                  <div class="analytics-col" *ngIf="analytics.categoryBreakdown?.length">
+                    <div class="analytics-col-label">Répartition par catégorie</div>
+                    <div class="category-bars">
+                      <div class="category-bar-item" *ngFor="let cat of analytics.categoryBreakdown">
+                        <span class="cat-label">{{ translateCategory(cat.category) }}</span>
+                        <div class="cat-bar-track">
+                          <div class="cat-bar-fill" [style.width.%]="getCategoryPercent(cat.count)" [style.background]="getCategoryColor(cat.category)"></div>
+                        </div>
+                        <span class="cat-count">{{ cat.count }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="analytics-col" *ngIf="analytics.topContacts?.length">
+                    <div class="analytics-col-label">Contacts principaux</div>
+                    <div class="top-contacts-list">
+                      <div class="top-contact-item" *ngFor="let c of analytics.topContacts.slice(0, 5)">
+                        <div class="contact-avatar-sm">{{ (c.contact.name || c.contact.email).substring(0, 2).toUpperCase() }}</div>
+                        <div class="item-body">
+                          <span class="item-title">{{ c.contact.name || c.contact.email }}</span>
+                          <span class="item-meta">{{ c.received }} reçus · {{ c.sent }} envoyés</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </ng-container>
+
+            </div>
+          </div>
+
+          <!-- Loading state (initial) -->
+          <div class="dash-initial-loading" *ngIf="!dailySummary && !isLoadingDigest && !emails.length">
+            <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+            <span>Chargement du tableau de bord…</span>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- Inbox Tab -->
+    <!-- ================================================================ -->
+    <div class="inbox-layout" *ngIf="activeTab === 'inbox'">
+      <!-- Email List -->
+      <section class="email-list">
+        <div class="list-header">
+          <div class="list-header-left">
+            <select class="folder-select" [(ngModel)]="currentFolder" (change)="loadEmails(currentFolder)">
+              <option *ngFor="let folder of folders" [value]="folder.id">
+              {{ folder.name }}
+              </option>
+            </select>
+          </div>
+          <div class="list-header-right">
+            <div class="search-inline">
+              <fa-icon [icon]="['fas', 'search']" class="search-icon"></fa-icon>
+              <input
+                type="text"
+                placeholder="Rechercher..."
+                [(ngModel)]="searchQuery"
+                (keyup.enter)="onSearch()"
+              />
+              <button class="clear-search" *ngIf="searchQuery" (click)="clearSearch()">
+                <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+              </button>
+            </div>
+            <button class="action-btn" (click)="loadEmails(currentFolder)" title="Actualiser">
+              <fa-icon [icon]="['fas', 'arrows-rotate']" [class.spinning]="isLoading"></fa-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="email-items" *ngIf="emails.length > 0">
+          <div
+            *ngFor="let email of emails; trackBy: trackByEmailId"
+            class="email-item"
+            [class.selected]="selectedEmail?.id === email.id"
+            (click)="selectEmail(email)"
+          >
+            <div class="email-avatar" [style.background-color]="getCategoryColor(email.aiCategory)">
+              {{ getInitials(email) }}
+            </div>
+            <div class="email-content">
+              <div class="email-top">
+                <span class="email-from">{{ email.sender.name || email.sender.email }}</span>
+                <span class="email-date">{{ formatDate(email.date) }}</span>
+              </div>
+              <div class="email-subject">{{ email.subject }}</div>
+              <div class="email-snippet">{{ email.snippet }}</div>
+            </div>
+            <div class="email-actions">
+              <button
+                class="star-btn"
+                [class.starred]="email.isStarred"
+                [disabled]="true"
+                title="Le backend modular n’expose pas encore la mise à jour du flag étoilé"
+                (click)="toggleStar(email, $event)"
+              >
+                <fa-icon [icon]="['fas', 'star']"></fa-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="empty-state" *ngIf="!isLoading && emails.length === 0">
+          <fa-icon [icon]="['fas', 'inbox']"></fa-icon>
+          <h3>Aucun email</h3>
+          <p>Votre {{ currentFolder }} est vide</p>
+        </div>
+
+        <div class="loading-state" *ngIf="isLoading && emails.length === 0">
+          <fa-icon [icon]="['fas', 'spinner']" class="spinning"></fa-icon>
+          <span>Chargement...</span>
+        </div>
+
+        <div class="load-more" *ngIf="emails.length > 0">
+          <button class="load-more-btn" (click)="loadMoreEmails()" [disabled]="isLoadingMore || !hasMoreEmails">
+            <fa-icon [icon]="['fas', isLoadingMore ? 'spinner' : 'chevron-down']" [class.spinning]="isLoadingMore"></fa-icon>
+            <span *ngIf="hasMoreEmails; else noMore">Charger plus</span>
+            <ng-template #noMore><span>Plus d'emails</span></ng-template>
+          </button>
+        </div>
+      </section>
+
+      <!-- Email Detail Panel -->
+      <aside class="email-detail" *ngIf="showEmailDetail && selectedEmail">
+        <div class="detail-header">
+          <button class="close-btn" (click)="closeEmailDetail()">
+            <fa-icon [icon]="['fas', 'arrow-left']"></fa-icon>
+          </button>
+          <h2 class="detail-subject">{{ selectedEmail.subject }}</h2>
+          <div class="detail-actions">
+            <button class="action-btn" (click)="openCompose(selectedEmail)" title="Repondre">
+              <fa-icon [icon]="['fas', 'reply']"></fa-icon>
+            </button>
+            <button
+              class="action-btn"
+              (click)="archiveEmail(selectedEmail)"
+              [disabled]="!supportsMailboxMoves"
+              [title]="supportsMailboxMoves ? 'Archiver' : 'Archivage non pris en charge par la configuration actuelle'"
+            >
+              <fa-icon [icon]="['fas', 'archive']"></fa-icon>
+            </button>
+            <button
+              class="action-btn danger"
+              (click)="deleteEmail(selectedEmail)"
+              [disabled]="!supportsMailboxMoves"
+              [title]="supportsMailboxMoves ? 'Supprimer' : 'Suppression non prise en charge par la configuration actuelle'"
+            >
+              <fa-icon [icon]="['fas', 'trash']"></fa-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="detail-content">
+          <!-- Sender Info -->
+          <div class="sender-row">
+            <div class="sender-avatar large" [style.background-color]="getCategoryColor(selectedEmail.aiCategory)">
+              {{ getInitials(selectedEmail) }}
+            </div>
+            <div class="sender-details">
+              <span class="sender-name">{{ selectedEmail.sender.name || selectedEmail.sender.email }}</span>
+              <span class="sender-email">{{ selectedEmail.sender.email }}</span>
+            </div>
+            <span class="email-time">{{ selectedEmail.date | date:'d MMM, HH:mm' }}</span>
+          </div>
+          <div class="recipients" *ngIf="selectedEmail.to.length > 0">
+            <span class="label">A :</span>
+            <span class="recipient" *ngFor="let to of selectedEmail.to; let last = last">
+              {{ to.name || to.email }}{{ !last ? ', ' : '' }}
+            </span>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- AI Intelligence — compact toolbar -->
+          <!-- ============================================================ -->
+          <div class="ai-toolbar-wrap">
+
+            <!-- Auto-summary strip (always visible when loaded) -->
+            <div class="ai-summary-strip" *ngIf="emailSummary || emailSummaryKeyPoints.length || isGeneratingSummary || isGeneratingKeyPoints">
+              <div class="ai-summary-loading" *ngIf="(isGeneratingSummary && !emailSummary) || (isGeneratingKeyPoints && !emailSummaryKeyPoints.length)">
+                <span class="ai-strip-dot"></span>
+                <span class="ai-strip-dot"></span>
+                <span class="ai-strip-dot"></span>
+                <span>{{ isGeneratingKeyPoints ? 'Extraction des points clés…' : 'Résumé en cours…' }}</span>
+              </div>
+              <div class="ai-summary-content" *ngIf="emailSummary">
+                <div class="ai-summary-left">
+                  <span class="ai-summary-icon">
+                    <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+                  </span>
+                  <span class="ai-summary-text" [innerHTML]="renderMarkdown(emailSummary)"></span>
+                </div>
+                <div class="ai-summary-right">
+                  <span class="sentiment-chip"
+                    *ngIf="emailSummarySentiment"
+                    [class.positive]="emailSummarySentiment === 'positive'"
+                    [class.negative]="emailSummarySentiment === 'negative'"
+                    [class.neutral]="emailSummarySentiment === 'neutral'">
+                    {{ emailSummarySentiment === 'positive' ? '😊 Positif' : emailSummarySentiment === 'negative' ? '⚠️ Négatif' : '😐 Neutre' }}
+                  </span>
+                  <button class="ai-summary-regen" (click)="generateEmailSummary()" title="Regénérer">
+                    <fa-icon [icon]="['fas', 'rotate']"></fa-icon>
+                  </button>
+                </div>
+              </div>
+              <!-- Key points -->
+              <div class="ai-key-points" *ngIf="emailSummaryKeyPoints.length">
+                <div class="ai-key-point" *ngFor="let kp of emailSummaryKeyPoints">
+                  <fa-icon [icon]="['fas', 'check']"></fa-icon>
+                  <span [innerHTML]="renderMarkdown(kp)"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action toolbar -->
+            <div class="ai-toolbar">
+              <div class="ai-toolbar-left">
+
+                <!-- Summary pill -->
+                <button class="ai-pill summary-pill"
+                  [class.active]="emailSummary || isGeneratingSummary"
+                  (click)="generateEmailSummary()"
+                  [disabled]="isGeneratingSummary || isGeneratingKeyPoints">
+                  <fa-icon [icon]="['fas', isGeneratingSummary ? 'circle-notch' : 'wand-magic-sparkles']" [animation]="isGeneratingSummary ? 'spin' : undefined"></fa-icon>
+                  <span>Résumé</span>
+                </button>
+
+                <!-- Key points pill -->
+                <button class="ai-pill keypoints-pill"
+                  [class.active]="emailSummaryKeyPoints.length > 0 || isGeneratingKeyPoints"
+                  (click)="generateEmailKeyPoints()"
+                  [disabled]="isGeneratingSummary || isGeneratingKeyPoints">
+                  <fa-icon [icon]="['fas', isGeneratingKeyPoints ? 'circle-notch' : 'list-ul']" [animation]="isGeneratingKeyPoints ? 'spin' : undefined"></fa-icon>
+                  <span>Points clés</span>
+                  <span class="ai-pill-count" *ngIf="emailSummaryKeyPoints.length > 0">{{ emailSummaryKeyPoints.length }}</span>
+                </button>
+
+                <!-- Actions pill -->
+                <button class="ai-pill"
+                  [class.active]="actionItems.length > 0 || isGeneratingActions"
+                  (click)="generateActionItems()"
+                  [disabled]="isGeneratingActions">
+                  <fa-icon [icon]="['fas', isGeneratingActions ? 'circle-notch' : 'list-check']" [animation]="isGeneratingActions ? 'spin' : undefined"></fa-icon>
+                  <span>Actions</span>
+                  <span class="ai-pill-count" *ngIf="actionItems.length > 0">{{ actionItems.length }}</span>
+                </button>
+
+                <!-- Reply pills -->
+                <button class="ai-pill reply-pill" (click)="generateReply('professional')" [disabled]="isGeneratingReply">
+                  <fa-icon [icon]="['fas', 'briefcase']"></fa-icon>
+                  <span>Professionnel</span>
+                </button>
+                <button class="ai-pill reply-pill" (click)="generateReply('friendly')" [disabled]="isGeneratingReply">
+                  <fa-icon [icon]="['fas', 'face-smile']"></fa-icon>
+                  <span>Amical</span>
+                </button>
+                <button class="ai-pill reply-pill" (click)="generateReply('brief')" [disabled]="isGeneratingReply">
+                  <fa-icon [icon]="['fas', 'bolt']"></fa-icon>
+                  <span>Concis</span>
+                </button>
+
+                <!-- Calendar pill -->
+                <button class="ai-pill calendar-pill" (click)="createCalendarEventFromEmail()" *ngIf="canCreateCalendarEventFromEmail()">
+                  <fa-icon [icon]="['fas', 'calendar-plus']"></fa-icon>
+                  <span>Événement</span>
+                </button>
+
+              </div>
+
+              <!-- Ask AI inline input -->
+              <div class="ai-ask-inline">
+                <fa-icon [icon]="['fas', 'robot']" class="ai-ask-icon"></fa-icon>
+                <input
+                  type="text"
+                  [(ngModel)]="emailAiPrompt"
+                  placeholder="Demander à l'IA…"
+                  (keyup.enter)="submitEmailAiPrompt()"
+                  class="ai-ask-field"
+                />
+                <button class="ai-ask-go" (click)="submitEmailAiPrompt()" [disabled]="isEmailAiProcessing || !emailAiPrompt.trim()">
+                  <fa-icon [icon]="['fas', isEmailAiProcessing ? 'circle-notch' : 'paper-plane']" [animation]="isEmailAiProcessing ? 'spin' : undefined"></fa-icon>
+                </button>
+              </div>
+            </div>
+
+            <!-- Expandable results panel -->
+            <div class="ai-results-panel" *ngIf="(actionItems?.length ?? 0) > 0 || isGeneratingActions || suggestedReply || isGeneratingReply || emailAiResponse || isEmailAiProcessing">
+
+              <!-- Action items -->
+              <div class="ai-result-section" *ngIf="(actionItems?.length ?? 0) > 0 || isGeneratingActions">
+                <div class="ai-result-label">
+                  <fa-icon [icon]="['fas', 'list-check']"></fa-icon>
+                  Actions à faire
+                </div>
+                <div class="ai-result-loading" *ngIf="isGeneratingActions && (actionItems?.length ?? 0) === 0">
+                  <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon> Extraction…
+                </div>
+                <div class="ai-action-items" *ngIf="(actionItems?.length ?? 0) > 0">
+                  <div class="ai-action-item" *ngFor="let item of (actionItems ?? [])">
+                    <span class="ai-action-bullet"></span>
+                    <span [innerHTML]="renderMarkdown(item)"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Reply result -->
+              <div class="ai-result-section" *ngIf="suggestedReply || isGeneratingReply">
+                <div class="ai-result-label">
+                  <fa-icon [icon]="['fas', 'pen-to-square']"></fa-icon>
+                  Réponse suggérée
+                </div>
+                <div class="ai-result-loading" *ngIf="isGeneratingReply && !suggestedReply">
+                  <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon> Rédaction…
+                </div>
+                <div class="ai-reply-content markdown-content" *ngIf="suggestedReply" [innerHTML]="renderMarkdown(suggestedReply)"></div>
+                <div class="ai-result-actions" *ngIf="suggestedReply">
+                  <button class="ai-result-btn primary" (click)="useReply()">
+                    <fa-icon [icon]="['fas', 'check']"></fa-icon> Utiliser
+                  </button>
+                  <button class="ai-result-btn" (click)="copyToClipboard(suggestedReply)">
+                    <fa-icon [icon]="['fas', 'copy']"></fa-icon> Copier
+                  </button>
+                </div>
+              </div>
+
+              <!-- Ask AI response -->
+              <div class="ai-result-section" *ngIf="emailAiResponse || isEmailAiProcessing">
+                <div class="ai-result-label">
+                  <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+                  Réponse IA
+                </div>
+                <div class="ai-result-loading" *ngIf="isEmailAiProcessing && !emailAiResponse">
+                  <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon> Réflexion…
+                </div>
+                <div class="markdown-content" *ngIf="emailAiResponse" [innerHTML]="renderMarkdown(emailAiResponse)"></div>
+              </div>
+
+            </div><!-- /ai-results-panel -->
+          </div><!-- /ai-toolbar-wrap -->
+
+          <!-- ============================================================ -->
+          <!-- Email Body -->
+          <!-- ============================================================ -->
+          <div class="email-body-divider">
+            <fa-icon [icon]="['fas', 'envelope-open']"></fa-icon>
+            <span>Contenu de l'email</span>
+          </div>
+
+          <div class="email-body-content fidelity" *ngIf="fidelityMode">
+            <iframe
+              class="email-body-iframe"
+              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              [srcdoc]="emailBodySrcdoc"
+            ></iframe>
+          </div>
+          <div class="email-body-content" *ngIf="!fidelityMode" [innerHTML]="emailBodyHtml"></div>
+
+          <!-- Attachments -->
+          <div class="attachments-section" *ngIf="selectedEmail.attachments?.length">
+            <h4>
+              <fa-icon [icon]="['fas', 'paperclip']"></fa-icon>
+              Pieces jointes ({{ selectedEmail.attachments?.length }})
+            </h4>
+            <div class="attachment-list">
+              <div class="attachment-item" *ngFor="let attachment of selectedEmail.attachments">
+                <fa-icon [icon]="['fas', 'file']"></fa-icon>
+                <span class="attachment-name">{{ attachment.name }}</span>
+                <span class="attachment-size">{{ attachment.size | number }} KB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Placeholder when no email selected -->
+      <div class="detail-placeholder" *ngIf="!showEmailDetail">
+        <div class="placeholder-content">
+          <div class="placeholder-icon">
+            <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+          </div>
+          <h3>Selectionnez un email</h3>
+          <p>Accedez instantanement a toutes les fonctionnalites IA</p>
+          <div class="placeholder-features">
+            <div class="placeholder-feature">
+              <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+              <span>Resume automatique et analyse de sentiment</span>
+            </div>
+            <div class="placeholder-feature">
+              <fa-icon [icon]="['fas', 'list-check']"></fa-icon>
+              <span>Extraction d'actions a faire</span>
+            </div>
+            <div class="placeholder-feature">
+              <fa-icon [icon]="['fas', 'pen-to-square']"></fa-icon>
+              <span>Generation de reponses par ton</span>
+            </div>
+            <div class="placeholder-feature">
+              <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+              <span>Assistant IA contextuel</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ================================================================ -->
+  <!-- Connect Email Prompt -->
+  <!-- ================================================================ -->
+  <ng-template #connectPrompt>
+    <div class="connect-prompt">
+      <div class="connect-card">
+        <div class="connect-card-layout">
+          <section class="connect-overview">
+            <div class="connect-icon">
+              <fa-icon [icon]="['fas', 'envelope-open-text']"></fa-icon>
+            </div>
+            <h2>Connectez votre messagerie</h2>
+            <p *ngIf="connectSchema">{{ connectSchema.providerLabel }} — {{ connectSchema.description || 'Renseignez les champs pour connecter votre messagerie.' }}</p>
+            <p *ngIf="!connectSchema && !isLoadingConnectSchema">Impossible de charger le schéma de connexion.</p>
+
+            <!-- Runtime status shown after a successful connect attempt -->
+            <div class="agent-status-banner" *ngIf="emailRuntimeInfo?.configured">
+              <fa-icon [icon]="['fas', 'robot']"></fa-icon>
+              <span>Runtime email configuré — votre runtime personnel a accès à votre messagerie.</span>
+            </div>
+
+            <div class="help-links" *ngIf="connectSchema && shouldShowManualConnectButton">
+              <h4>Connexion manuelle :</h4>
+              <div class="help-items">
+                <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">
+                  <fa-icon [icon]="['fas', 'arrow-up-right-from-square']"></fa-icon> Gmail
+                </a>
+                <a href="https://account.live.com/proofs/AppPassword" target="_blank" rel="noopener">
+                  <fa-icon [icon]="['fas', 'arrow-up-right-from-square']"></fa-icon> Outlook
+                </a>
+              </div>
+            </div>
+
+            <div class="features-preview">
+              <ul>
+                <li><fa-icon [icon]="['fas', 'check']"></fa-icon> Synthese IA quotidienne et generation de reponses</li>
+                <li><fa-icon [icon]="['fas', 'check']"></fa-icon> Categorisation intelligente et actions a suivre</li>
+                <li><fa-icon [icon]="['fas', 'check']"></fa-icon> Assistant IA avec contexte email</li>
+                <li><fa-icon [icon]="['fas', 'check']"></fa-icon> Analytique et statistiques detaillees</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="connect-controls">
+            <div class="connection-form" *ngIf="connectSchema; else loadingConnectSchemaTpl">
+              <ng-container *ngFor="let field of requiredConnectFields; trackBy: trackByConnectField">
+                <label class="tls-checkbox" *ngIf="field.inputType === 'checkbox'">
+                  <input
+                    type="checkbox"
+                    [checked]="getFieldBooleanValue(field.name)"
+                    (ngModelChange)="setFieldBooleanValue(field.name, $event)"
+                    [ngModel]="getFieldBooleanValue(field.name)"
+                  />
+                  <span>{{ field.label }} <span *ngIf="field.required">*</span></span>
+                </label>
+
+                <div class="form-field" *ngIf="field.inputType !== 'checkbox'">
+                  <label>{{ field.label }} <span *ngIf="field.required">*</span></label>
+
+                  <textarea
+                    *ngIf="field.inputType === 'textarea'"
+                    [placeholder]="field.placeholder || ''"
+                    [readonly]="field.readonly || false"
+                    [ngModel]="getFieldTextValue(field.name)"
+                    (ngModelChange)="setFieldTextValue(field.name, $event)"
+                  ></textarea>
+
+                  <input
+                    *ngIf="field.inputType !== 'textarea'"
+                    [type]="field.inputType === 'password' ? 'password' : (field.inputType === 'email' ? 'email' : (field.inputType === 'url' ? 'url' : (field.inputType === 'number' ? 'number' : 'text')))"
+                    [placeholder]="field.placeholder || ''"
+                    [readonly]="field.readonly || false"
+                    [ngModel]="getFieldTextValue(field.name)"
+                    (ngModelChange)="setFieldTextValue(field.name, $event)"
+                    [disabled]="isConnecting"
+                  />
+
+                  <small class="form-help" *ngIf="field.helpText">{{ field.helpText }}</small>
+                </div>
+              </ng-container>
+
+              <details class="optional-fields" *ngIf="hasOptionalConnectFields">
+                <summary>Options avancées (optionnel)</summary>
+                <div class="optional-fields-content">
+                  <ng-container *ngFor="let field of optionalConnectFields; trackBy: trackByConnectField">
+                    <label class="tls-checkbox" *ngIf="field.inputType === 'checkbox'">
+                      <input
+                        type="checkbox"
+                        [checked]="getFieldBooleanValue(field.name)"
+                        (ngModelChange)="setFieldBooleanValue(field.name, $event)"
+                        [ngModel]="getFieldBooleanValue(field.name)"
+                      />
+                      <span>{{ field.label }}</span>
+                    </label>
+
+                    <div class="form-field" *ngIf="field.inputType !== 'checkbox'">
+                      <label>{{ field.label }}</label>
+
+                      <textarea
+                        *ngIf="field.inputType === 'textarea'"
+                        [placeholder]="field.placeholder || ''"
+                        [readonly]="field.readonly || false"
+                        [ngModel]="getFieldTextValue(field.name)"
+                        (ngModelChange)="setFieldTextValue(field.name, $event)"
+                      ></textarea>
+
+                      <input
+                        *ngIf="field.inputType !== 'textarea'"
+                        [type]="field.inputType === 'password' ? 'password' : (field.inputType === 'email' ? 'email' : (field.inputType === 'url' ? 'url' : (field.inputType === 'number' ? 'number' : 'text')))"
+                        [placeholder]="field.placeholder || ''"
+                        [readonly]="field.readonly || false"
+                        [ngModel]="getFieldTextValue(field.name)"
+                        (ngModelChange)="setFieldTextValue(field.name, $event)"
+                        [disabled]="isConnecting"
+                      />
+
+                      <small class="form-help" *ngIf="field.helpText">{{ field.helpText }}</small>
+                    </div>
+                  </ng-container>
+                </div>
+              </details>
+
+              <div class="connection-error" *ngIf="connectionError">
+                <fa-icon [icon]="['fas', 'circle-exclamation']"></fa-icon>
+                <span>{{ connectionError }}</span>
+              </div>
+
+              <div class="connection-success" *ngIf="connectionTestResult === 'success'">
+                <fa-icon [icon]="['fas', 'circle-check']"></fa-icon>
+                <span>Connexion reussie !</span>
+              </div>
+
+              <div class="form-buttons" *ngIf="connectSchema.actions?.length; else manualButtonsTpl">
+                <button
+                  class="connect-btn"
+                  *ngFor="let action of connectSchema.actions"
+                  (click)="startConnectionAction(action)"
+                  [disabled]="isConnecting || !canSubmitConnection">
+                  <fa-icon [icon]="['fas', isConnecting ? 'spinner' : 'link']" [class.spinning]="isConnecting"></fa-icon>
+                  {{ isConnecting ? 'Connexion...' : action.label }}
+                </button>
+              </div>
+
+              <div class="form-help" *ngFor="let action of connectSchema.actions || []">
+                {{ action.description }}
+              </div>
+
+              <ng-template #manualButtonsTpl>
+                <div class="form-buttons">
+                  <button class="test-btn" (click)="testConnection()" [disabled]="isTesting || isConnecting || !canSubmitConnection">
+                    <fa-icon [icon]="['fas', isTesting ? 'spinner' : 'plug']" [class.spinning]="isTesting"></fa-icon>
+                    {{ isTesting ? 'Test...' : 'Tester' }}
+                  </button>
+                  <button class="connect-btn" (click)="connectWithCredentials()" [disabled]="isConnecting || !canSubmitConnection">
+                    <fa-icon [icon]="['fas', isConnecting ? 'spinner' : 'link']" [class.spinning]="isConnecting"></fa-icon>
+                    {{ isConnecting ? 'Connexion...' : 'Connecter' }}
+                  </button>
+                </div>
+              </ng-template>
+            </div>
+
+            <ng-template #loadingConnectSchemaTpl>
+              <div class="connection-form">
+                <div class="connection-success" *ngIf="isLoadingConnectSchema">
+                  <fa-icon [icon]="['fas', 'spinner']" [class.spinning]="true"></fa-icon>
+                  <span>Chargement de la configuration de connexion...</span>
+                </div>
+              </div>
+            </ng-template>
+          </section>
+        </div>
+      </div>
+    </div>
+  </ng-template>
+
+  </div><!-- /email-content -->
+
+  <!-- Compose Modal -->
+  <div class="compose-overlay" *ngIf="showCompose" (click)="closeCompose()">
+    <div class="compose-modal" (click)="$event.stopPropagation()">
+      <div class="compose-header">
+        <h3>{{ composeDraft.replyToId ? 'Repondre' : 'Nouveau message' }}</h3>
+        <button class="close-btn" (click)="closeCompose()">
+          <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+        </button>
+      </div>
+      <div class="compose-body">
+        <div class="compose-field">
+          <label>A</label>
+          <input type="text" [(ngModel)]="composeToInput" (blur)="updateToRecipients()" placeholder="destinataire@example.com" />
+        </div>
+        <div class="compose-field">
+          <label>Objet</label>
+          <input type="text" [(ngModel)]="composeDraft.subject" placeholder="Objet de l'email" />
+        </div>
+        <div class="compose-field body-field">
+          <textarea [(ngModel)]="composeDraft.body" placeholder="Redigez votre message..."></textarea>
+        </div>
+      </div>
+      <div class="compose-footer">
+        <button class="draft-btn" (click)="saveDraft()">
+          <fa-icon [icon]="['fas', 'floppy-disk']"></fa-icon> Brouillon
+        </button>
+        <button class="send-btn" (click)="sendEmail()">
+          <fa-icon [icon]="['fas', 'paper-plane']"></fa-icon> Envoyer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

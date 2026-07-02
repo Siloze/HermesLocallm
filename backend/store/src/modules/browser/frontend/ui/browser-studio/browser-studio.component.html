@@ -1,0 +1,143 @@
+<div class="browser-page page-offset">
+  <div class="browser-help">
+    <app-page-help [pageTitle]="'Guide — Browser'" [sections]="helpSections"></app-page-help>
+  </div>
+
+  <main class="browser-workspace">
+    <section class="browser-main">
+      <header class="browser-main__header">
+        <div>
+          <p class="eyebrow">Browser Hermes</p>
+          <h1>{{ shouldShowComposer() ? 'Nouvelle recherche' : (currentSession?.title || 'Navigation') }}</h1>
+        </div>
+        <div class="run-state" [class.run-state--running]="isRunning" [class.run-state--error]="error">
+          <span class="run-state__dot"></span>
+          <span>{{ isRunning ? 'En cours' : (error ? 'Erreur' : statusLabel) }}</span>
+        </div>
+      </header>
+
+      <section class="composer-card" *ngIf="shouldShowComposer()">
+        <div class="composer-card__intro">
+          <fa-icon icon="globe"></fa-icon>
+          <div>
+            <h2>Lancer une navigation</h2>
+            <p>Ajoute un lien si tu veux partir d’une page précise, puis décris ce que Hermes doit faire.</p>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Instruction</span>
+          <textarea
+            [(ngModel)]="instruction"
+            rows="5"
+            placeholder="Ex : va sur ce site, ouvre la page tarifs, récupère le prix et fais une capture…"></textarea>
+        </label>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>URL de départ</span>
+            <input type="url" [(ngModel)]="startUrl" placeholder="https://…" />
+          </label>
+          <label class="field">
+            <span>Nom optionnel</span>
+            <input type="text" [(ngModel)]="draftTitle" placeholder="Recherche carburant, veille concurrentielle…" />
+          </label>
+        </div>
+
+        <div class="composer-actions">
+          <label class="checkline">
+            <input type="checkbox" [(ngModel)]="autoPrepare" />
+            <span>Préparer le runtime automatiquement</span>
+          </label>
+          <button class="primary-btn" (click)="runInstruction()" [disabled]="isRunning || !instruction.trim()">
+            <fa-icon [icon]="isRunning ? 'spinner' : 'play'" [animation]="isRunning ? 'spin' : undefined"></fa-icon>
+            {{ isRunning ? 'Navigation en cours…' : 'Lancer' }}
+          </button>
+        </div>
+      </section>
+
+      <section class="live-card" *ngIf="!shouldShowComposer()">
+        <div class="preview-panel">
+          <ng-container *ngIf="previewUrl && previewState === 'ready'; else noPreview">
+            <img [src]="previewUrl" alt="Capture de navigation" (load)="onPreviewLoaded()" (error)="onPreviewError()" />
+          </ng-container>
+          <ng-template #noPreview>
+            <div class="preview-empty">
+              <fa-icon [icon]="isRunning ? 'spinner' : 'image'" [animation]="isRunning ? 'spin' : undefined"></fa-icon>
+              <p>{{ isRunning ? 'Hermes navigue, la capture arrive…' : 'Aucune capture disponible pour cette navigation.' }}</p>
+            </div>
+          </ng-template>
+        </div>
+
+        <div class="live-info">
+          <div class="page-meta">
+            <span class="page-meta__title">{{ currentSession ? displayPageTitle(currentSession) : 'Aperçu' }}</span>
+            <span class="page-meta__url">{{ currentDisplayUrl() }}</span>
+          </div>
+          <div class="reply-box" *ngIf="currentReply || resultReply(); else waitingReply">
+            {{ currentReply || resultReply() }}
+          </div>
+          <ng-template #waitingReply>
+            <div class="reply-box reply-box--muted">
+              {{ isRunning ? 'Réponse en cours de génération…' : 'Sélectionne une recherche ou lance une nouvelle navigation.' }}
+            </div>
+          </ng-template>
+        </div>
+      </section>
+
+      <div class="error-banner" *ngIf="error">
+        <fa-icon icon="triangle-exclamation"></fa-icon>
+        <span>{{ error }}</span>
+      </div>
+    </section>
+
+    <aside class="history-panel">
+      <div class="history-panel__header">
+        <div>
+          <p class="eyebrow">Historique</p>
+          <h2>Recherches browser</h2>
+        </div>
+        <button class="icon-btn" (click)="newSearch()" title="Nouvelle recherche">
+          <fa-icon icon="plus"></fa-icon>
+        </button>
+      </div>
+
+      <button class="new-search-card" (click)="newSearch()" [class.active]="shouldShowComposer()">
+        <fa-icon icon="magic-wand-sparkles"></fa-icon>
+        <span>Nouvelle recherche</span>
+      </button>
+
+      <div class="history-list" *ngIf="sessions.length; else emptyHistory">
+        <article
+          *ngFor="let s of sessions; trackBy: trackSession"
+          class="history-item"
+          [class.active]="currentSession?.id === s.id && !shouldShowComposer()"
+          [class.running]="s.status === 'running'"
+          [class.error]="s.status === 'error'"
+          (click)="selectSession(s)">
+          <div class="history-item__top">
+            <strong>{{ s.title || s.last_instruction || 'Recherche sans titre' }}</strong>
+            <span class="status-pill" [class.status-pill--running]="s.status === 'running'" [class.status-pill--error]="s.status === 'error'">
+              {{ statusText(s) }}
+            </span>
+          </div>
+          <p>{{ s.last_instruction || s.query || 'Aucune instruction enregistrée.' }}</p>
+          <div class="history-item__footer">
+            <span>{{ formatRelative(s.updated_at) }}</span>
+            <span *ngIf="visualArtifactCount(s)">
+              <fa-icon icon="image"></fa-icon>
+              {{ visualArtifactCount(s) }}
+            </span>
+          </div>
+        </article>
+      </div>
+
+      <ng-template #emptyHistory>
+        <div class="empty-history">
+          <fa-icon icon="clock"></fa-icon>
+          <p>Aucune recherche pour le moment.</p>
+        </div>
+      </ng-template>
+    </aside>
+  </main>
+</div>

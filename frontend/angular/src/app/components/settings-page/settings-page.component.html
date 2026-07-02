@@ -1,0 +1,519 @@
+<div class="settings-page page-offset">
+  <!-- Page header -->
+  <div class="page-header">
+    <div class="page-title">
+      <fa-icon [icon]="['fas', 'sliders']" class="title-icon"></fa-icon>
+      <h1>Espace utilisateur</h1>
+      <app-page-help [pageTitle]="'Guide — Espace utilisateur'" [sections]="helpSections"></app-page-help>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <nav class="page-tabs">
+    <button type="button" [class.active]="activeTab === 'overview'" (click)="onTabChange('overview')">
+      <fa-icon [icon]="['fas', 'gauge-high']"></fa-icon>
+      Vue d'ensemble
+    </button>
+    <button type="button" [class.active]="activeTab === 'storage'" (click)="onTabChange('storage')">
+      <fa-icon [icon]="['fas', 'hard-drive']"></fa-icon>
+      Stockage
+    </button>
+    <button type="button" [class.active]="activeTab === 'monitoring'" (click)="onTabChange('monitoring')">
+      <fa-icon [icon]="['fas', 'heart-pulse']"></fa-icon>
+      Modules
+    </button>
+    <button type="button" [class.active]="activeTab === 'appearance'" (click)="onTabChange('appearance')">
+      <fa-icon [icon]="['fas', 'palette']"></fa-icon>
+      Apparence
+    </button>
+  </nav>
+
+  <div class="settings-body">
+
+    <!-- ═══════════════════════════════════════════════ OVERVIEW TAB -->
+    <ng-container *ngIf="activeTab === 'overview'">
+
+      <div class="storage-loading" *ngIf="overviewLoading">
+        <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+        <span>Préparation de votre espace OpenClaw…</span>
+      </div>
+
+      <div class="storage-error" *ngIf="overviewError">
+        <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+        <span>Impossible de charger l'espace utilisateur.</span>
+        <button class="retry-btn" (click)="refreshOverview()">Réessayer</button>
+      </div>
+
+      <div class="account-overview" *ngIf="overview && !overviewLoading">
+        <section class="account-hero">
+          <div class="account-hero__copy">
+            <span class="storage-eyebrow">Surcouche OpenClaw utilisateur</span>
+            <h2>{{ currentUser?.username || ('Utilisateur ' + overview.user_id) }}</h2>
+            <p>
+              Un résumé clair de votre runtime, des agents qui travaillent pour vous,
+              des traces conservées et de l'activité récente.
+            </p>
+          </div>
+          <div class="account-hero__status">
+            <span class="runtime-pill" [ngClass]="'runtime-pill--' + runtimeTone(overview)">
+              {{ runtimeLabel(overview) }}
+            </span>
+            <button class="refresh-storage-btn" type="button" (click)="refreshOverview()">
+              <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+              Actualiser
+            </button>
+          </div>
+        </section>
+
+        <section class="overview-priority-section" [ngClass]="{ 'overview-priority-section--clear': !hasOverviewPriorities(overview) }">
+          <div class="overview-section-head">
+            <div>
+              <span class="storage-eyebrow">Priorités</span>
+              <h3>À traiter en premier</h3>
+            </div>
+            <span class="overview-section-hint">
+              {{ hasOverviewPriorities(overview) ? 'Les points importants remontent automatiquement ici.' : 'Aucun blocage détecté.' }}
+            </span>
+          </div>
+
+          <div class="priority-list" *ngIf="hasOverviewPriorities(overview); else overviewAllClear">
+            <article
+              class="priority-card"
+              *ngFor="let priority of overviewPriorities(overview)"
+              [ngClass]="'priority-card--' + priority.level"
+              [class.priority-card--busy]="priorityBusy(priority)"
+            >
+              <span class="priority-card__icon">
+                <fa-icon [icon]="['fas', priority.icon]"></fa-icon>
+              </span>
+              <div class="priority-card__copy">
+                <strong>{{ priority.title }}</strong>
+                <span>{{ priority.detail }}</span>
+                <em *ngIf="priority.id === 'runtime' && gatewayStarting">{{ gatewayStartMessage }}</em>
+              </div>
+              <button
+                *ngIf="priority.actionLabel"
+                type="button"
+                class="priority-card__action"
+                [class.priority-card__action--busy]="priorityBusy(priority)"
+                [disabled]="priorityBusy(priority)"
+                (click)="runOverviewPriority(priority)"
+              >
+                <fa-icon *ngIf="priorityBusy(priority)" [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+                <span>{{ priority.actionLabel }}</span>
+              </button>
+            </article>
+          </div>
+
+          <ng-template #overviewAllClear>
+            <div class="priority-clear-card">
+              <fa-icon [icon]="['fas', 'check']"></fa-icon>
+              <div>
+                <strong>Tout est calme pour le moment.</strong>
+                <span>Les modules importants et le runtime ne demandent aucune action immédiate.</span>
+              </div>
+            </div>
+          </ng-template>
+        </section>
+
+        <div class="overview-section-divider">
+          <span>Informations générales</span>
+        </div>
+
+        <div class="account-kpis">
+          <button class="account-kpi" type="button" (click)="openStorageDetails('technical')">
+            <span class="account-kpi__icon"><fa-icon [icon]="['fas', 'robot']"></fa-icon></span>
+            <strong>{{ overview.agents.length }}</strong>
+            <span>agents disponibles</span>
+          </button>
+          <button class="account-kpi" type="button" (click)="openStorageDetails('workspaces')">
+            <span class="account-kpi__icon"><fa-icon [icon]="['fas', 'folder-open']"></fa-icon></span>
+            <strong>{{ overview.storage.counts.workspaces }}</strong>
+            <span>workspaces</span>
+          </button>
+          <button class="account-kpi" type="button" (click)="openStorageDetails('conversations')">
+            <span class="account-kpi__icon"><fa-icon [icon]="['fas', 'bolt']"></fa-icon></span>
+            <strong>{{ totalActivityCount(overview) }}</strong>
+            <span>objets actifs</span>
+          </button>
+          <button class="account-kpi" type="button" (click)="onTabChange('storage')">
+            <span class="account-kpi__icon"><fa-icon [icon]="['fas', 'database']"></fa-icon></span>
+            <strong>{{ formatBytes(overview.storage.total_used_bytes) }}</strong>
+            <span>utilisés</span>
+          </button>
+        </div>
+
+        <div class="account-grid">
+          <section class="account-panel account-panel--runtime">
+            <div class="account-panel__head">
+              <div>
+                <span class="storage-eyebrow">Runtime</span>
+                <h3>Gateway personnel</h3>
+              </div>
+              <span class="runtime-dot" [ngClass]="'runtime-dot--' + runtimeTone(overview)"></span>
+            </div>
+            <p>{{ overview.runtime.detail || 'Aucun détail runtime disponible.' }}</p>
+            <dl class="account-facts">
+              <div>
+                <dt>Phase</dt>
+                <dd>{{ overview.runtime.phase }}</dd>
+              </div>
+              <div>
+                <dt>PID</dt>
+                <dd>{{ overview.runtime.pid || '—' }}</dd>
+              </div>
+              <div>
+                <dt>Port</dt>
+                <dd>{{ overview.runtime.port || '—' }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="account-panel">
+            <div class="account-panel__head">
+              <div>
+                <span class="storage-eyebrow">Modules</span>
+                <h3>État global</h3>
+              </div>
+              <button type="button" class="storage-detail-toggle" (click)="onTabChange('monitoring')">
+                Voir
+              </button>
+            </div>
+            <p>
+              {{ overview.health.module_count }} module(s),
+              statut global : <strong>{{ healthLabel(overview.health.status) }}</strong>.
+            </p>
+            <div class="health-strip">
+              <span *ngFor="let mod of overview.health.modules.slice(0, 6)" [class]="'health-chip health-chip--' + mod.status">
+                {{ mod.id }}
+              </span>
+            </div>
+          </section>
+
+          <section class="account-panel account-panel--wide">
+            <div class="account-panel__head">
+              <div>
+                <span class="storage-eyebrow">Agents OpenClaw</span>
+                <h3>Les plus actifs</h3>
+              </div>
+              <button type="button" class="storage-detail-toggle" (click)="openStorageDetails('technical')">
+                Détail
+              </button>
+            </div>
+            <div class="agent-overview-list">
+              <div class="agent-overview-row" *ngFor="let agent of topAgents(overview)">
+                <div>
+                  <strong>{{ agent.name }}</strong>
+                  <span>{{ agent.module_id }} · {{ agent.model || 'modèle par défaut' }}</span>
+                </div>
+                <div class="agent-overview-row__meta">
+                  <span>{{ agent.session_count }} session(s)</span>
+                  <strong>{{ formatBytes(agentFootprint(agent)) }}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="account-panel">
+            <div class="account-panel__head">
+              <div>
+                <span class="storage-eyebrow">Conseils</span>
+                <h3>À surveiller</h3>
+              </div>
+            </div>
+            <div class="recommendation-list" *ngIf="overview.recommendations.length > 0; else noRecommendations">
+              <div class="recommendation-row" *ngFor="let rec of overview.recommendations" [ngClass]="'recommendation-row--' + rec.level">
+                <strong>{{ rec.title }}</strong>
+                <span>{{ rec.detail }}</span>
+              </div>
+            </div>
+            <ng-template #noRecommendations>
+              <p>Rien à signaler pour le moment.</p>
+            </ng-template>
+          </section>
+
+          <section class="account-panel">
+            <div class="account-panel__head">
+              <div>
+                <span class="storage-eyebrow">Activité récente</span>
+                <h3>Dernières actions</h3>
+              </div>
+            </div>
+            <div class="activity-mini-list" *ngIf="recentActivities.length > 0; else noActivity">
+              <div class="activity-mini-row" *ngFor="let item of recentActivities">
+                <span [ngClass]="'activity-dot activity-dot--' + item.status"></span>
+                <div>
+                  <strong>{{ item.title }}</strong>
+                  <span>{{ item.detail || item.module }}</span>
+                </div>
+              </div>
+            </div>
+            <ng-template #noActivity>
+              <p>Aucune activité récente enregistrée dans ce navigateur.</p>
+            </ng-template>
+          </section>
+        </div>
+      </div>
+
+    </ng-container>
+
+    <!-- ═══════════════════════════════════════════════ APPEARANCE TAB -->
+    <ng-container *ngIf="activeTab === 'appearance'">
+
+      <section class="settings-section">
+        <h2 class="section-title">Apparence</h2>
+        <p class="section-desc">Choisissez le thème visuel de l'application.</p>
+
+        <div class="theme-grid">
+          <button
+            class="theme-card"
+            *ngFor="let theme of themes"
+            [class.active]="theme.id === currentTheme"
+            (click)="selectTheme(theme.id)"
+            type="button"
+          >
+            <span class="theme-swatch" [style.background]="theme.accent"></span>
+            <div class="theme-info">
+              <span class="theme-name">{{ theme.label }}</span>
+              <span class="theme-desc">{{ theme.description }}</span>
+            </div>
+            <span class="theme-check" *ngIf="theme.id === currentTheme">
+              <fa-icon [icon]="['fas', 'check']"></fa-icon>
+            </span>
+          </button>
+        </div>
+      </section>
+
+    </ng-container>
+
+    <!-- ═══════════════════════════════════════════════ STORAGE TAB -->
+    <ng-container *ngIf="activeTab === 'storage'">
+
+      <!-- Loading -->
+      <div class="storage-loading" *ngIf="storageLoading">
+        <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+        <span>Calcul en cours…</span>
+      </div>
+
+      <!-- Error -->
+      <div class="storage-error" *ngIf="storageError">
+        <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+        <span>Impossible de charger l'usage disque.</span>
+        <button class="retry-btn" (click)="loadStorage()">Réessayer</button>
+      </div>
+
+      <!-- Content -->
+      <div class="storage-simple" *ngIf="storageData && !storageLoading">
+        <section class="storage-hero-card">
+          <div class="storage-hero-card__main">
+            <div class="storage-hero-card__icon">
+              <fa-icon [icon]="['fas', 'hard-drive']"></fa-icon>
+            </div>
+            <div>
+              <span class="storage-eyebrow">Stockage utilisateur</span>
+              <h2>{{ formatBytes(storageData.total_used_bytes) }} utilisés</h2>
+              <p>
+                Vue simplifiée de ce qui prend de la place : espaces de travail,
+                discussions, tâches automatiques et recherches.
+              </p>
+            </div>
+          </div>
+          <div class="storage-hero-card__actions">
+            <button class="refresh-storage-btn" (click)="loadStorage()" [disabled]="storageLoading || storageMaintenanceBusy">
+              <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+              Actualiser
+            </button>
+            <span class="quota-hint no-quota" *ngIf="!storageData.max_bytes">Aucune limite définie</span>
+            <span class="quota-hint" *ngIf="storageData.max_bytes">{{ getUsedPct(storageData).toFixed(1) }}% du quota</span>
+          </div>
+        </section>
+
+        <p class="storage-maintenance-message" *ngIf="storageMaintenanceMessage">{{ storageMaintenanceMessage }}</p>
+
+        <div class="storage-overview-grid">
+          <section
+            class="storage-overview-card"
+            *ngFor="let card of storageOverviewCards(storageData)"
+            [ngClass]="'storage-overview-card--' + card.tone"
+          >
+            <div class="storage-overview-card__top">
+              <span class="storage-overview-card__icon">
+                <fa-icon [icon]="['fas', card.icon]"></fa-icon>
+              </span>
+              <span class="storage-overview-card__size">{{ formatBytes(card.bytes) }}</span>
+            </div>
+            <h3>{{ card.title }}</h3>
+            <strong>{{ card.shortLabel }}</strong>
+            <p>{{ card.description }}</p>
+            <div class="storage-overview-card__actions">
+              <button
+                *ngIf="card.action"
+                type="button"
+                class="storage-primary-action"
+                (click)="runStorageCardMaintenance(card)"
+                [disabled]="storageCardDisabled(card)"
+              >
+                {{ card.actionLabel }}
+              </button>
+              <button type="button" class="storage-detail-toggle" (click)="toggleStorageDetails(card.id)">
+                {{ isStorageDetailsOpen(card.id) ? 'Masquer le détail' : 'Voir le détail' }}
+              </button>
+            </div>
+
+            <div class="storage-card-details" *ngIf="isStorageDetailsOpen(card.id)">
+              <ng-container *ngFor="let section of detailSectionsFor(card, storageData)">
+                <div class="storage-detail-section">
+                  <div class="storage-detail-section__head">
+                    <span>{{ section.label }}</span>
+                    <strong>{{ formatBytes(section.bytes) }}</strong>
+                  </div>
+                  <div class="storage-record-list" *ngIf="storageSectionItems(section).length > 0; else emptySection">
+                    <div class="storage-record-row" *ngFor="let item of storageSectionItems(section)">
+                      <div class="storage-record-row__copy">
+                        <strong>{{ recordLabel(item) }}</strong>
+                        <span>{{ recordDetail(item) || item.path || 'Aucun détail' }}</span>
+                      </div>
+                      <span class="storage-record-row__size" *ngIf="item.bytes !== undefined">{{ formatBytes(item.bytes || 0) }}</span>
+                      <button
+                        *ngIf="section.id === 'workspaces'"
+                        type="button"
+                        class="storage-row-action"
+                        (click)="runStorageMaintenance('delete_workspace', [item.id])"
+                        [disabled]="storageMaintenanceBusy"
+                      >
+                        Nettoyer
+                      </button>
+                      <button
+                        *ngIf="section.id === 'chat-conversations'"
+                        type="button"
+                        class="storage-row-action"
+                        (click)="runStorageMaintenance('delete_chat_conversations', [item.id])"
+                        [disabled]="storageMaintenanceBusy"
+                      >
+                        Supprimer
+                      </button>
+                      <button
+                        *ngIf="section.id === 'scheduler-tasks'"
+                        type="button"
+                        class="storage-row-action"
+                        (click)="runStorageMaintenance('delete_scheduler_tasks', [item.id])"
+                        [disabled]="storageMaintenanceBusy"
+                      >
+                        Supprimer
+                      </button>
+                      <button
+                        *ngIf="section.id === 'research-sessions'"
+                        type="button"
+                        class="storage-row-action"
+                        (click)="runStorageMaintenance('delete_research_sessions', [item.id])"
+                        [disabled]="storageMaintenanceBusy"
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  </div>
+                  <ng-template #emptySection>
+                    <div class="storage-project-empty">
+                      <fa-icon [icon]="['fas', 'folder-open']"></fa-icon>
+                      <span>{{ card.count === 0 ? card.emptyLabel : 'Aucun élément individuel à afficher.' }}</span>
+                    </div>
+                  </ng-template>
+                </div>
+              </ng-container>
+            </div>
+          </section>
+        </div>
+      </div>
+
+    </ng-container>
+
+    <!-- ═══════════════════════════════════════════════ MODULES TAB -->
+    <ng-container *ngIf="activeTab === 'monitoring'">
+
+      <div class="monitor-loading" *ngIf="overviewLoading">
+        <fa-icon [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
+        <span>Lecture de l'état des modules…</span>
+      </div>
+
+      <div class="monitor-error" *ngIf="overviewError">
+        <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+        <span>Impossible de lire l'état des modules.</span>
+        <button class="retry-btn" (click)="refreshMonitor()">Réessayer</button>
+      </div>
+
+      <div class="module-readiness" *ngIf="overview && !overviewLoading">
+        <section class="module-hero">
+          <div>
+            <span class="storage-eyebrow">Modules utilisateur</span>
+            <h2>Ce qui est prêt, ce qui demande une action</h2>
+            <p>
+              Cette vue ne montre pas des réglages techniques : elle indique simplement
+              quels modules sont utilisables et lesquels demandent une connexion ou une configuration.
+            </p>
+          </div>
+          <button class="refresh-storage-btn" (click)="refreshMonitor()" [disabled]="overviewLoading">
+            <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+            Actualiser
+          </button>
+        </section>
+
+        <div class="module-summary-strip">
+          <div class="module-summary-tile module-summary-tile--action">
+            <strong>{{ moduleStatusGroup(overview, ['auth_required', 'setup_required']) }}</strong>
+            <span>à faire</span>
+          </div>
+          <div class="module-summary-tile module-summary-tile--attention">
+            <strong>{{ moduleStatusCount(overview, 'attention') + moduleStatusCount(overview, 'unavailable') }}</strong>
+            <span>à vérifier</span>
+          </div>
+          <div class="module-summary-tile module-summary-tile--ready">
+            <strong>{{ moduleStatusCount(overview, 'ready') }}</strong>
+            <span>prêts</span>
+          </div>
+          <p>Mis à jour le {{ overview.generated_at | date:'dd/MM/yyyy HH:mm:ss' }}</p>
+        </div>
+
+        <div class="module-readiness-grid">
+          <article
+            class="module-readiness-card"
+            *ngFor="let mod of overview.modules"
+            [ngClass]="'module-readiness-card--' + mod.status"
+          >
+            <div class="module-readiness-card__top">
+              <span class="module-readiness-card__icon">
+                <fa-icon [icon]="['fas', moduleStatusIcon(mod)]"></fa-icon>
+              </span>
+              <span class="module-readiness-badge" [ngClass]="'module-readiness-badge--' + mod.status">
+                {{ moduleStatusLabel(mod) }}
+              </span>
+            </div>
+
+            <div class="module-readiness-card__body">
+              <h3>{{ mod.label }}</h3>
+              <strong>{{ mod.headline }}</strong>
+              <p>{{ mod.detail }}</p>
+            </div>
+
+            <div class="module-readiness-facts" *ngIf="mod.facts.length > 0">
+              <span *ngFor="let fact of mod.facts">{{ fact }}</span>
+            </div>
+
+            <div class="module-readiness-card__footer">
+              <small *ngIf="mod.health_message">{{ mod.health_message }}</small>
+              <button
+                *ngIf="mod.action_route"
+                type="button"
+                class="storage-detail-toggle"
+                (click)="openModule(mod)"
+              >
+                {{ mod.action_label || 'Ouvrir' }}
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+
+    </ng-container>
+
+  </div>
+</div>

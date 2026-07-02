@@ -1,0 +1,327 @@
+<div class="files-page page-offset">
+  <div class="main-container">
+
+    <!-- Page header -->
+    <div class="page-header">
+      <div class="page-title">
+        <fa-icon [icon]="['fas', pageIcon]" class="title-icon"></fa-icon>
+        <div class="page-copy">
+          <h1>{{ pageTitle }}</h1>
+          <p>{{ pageDescription }}</p>
+        </div>
+      </div>
+      <button class="btn-primary" (click)="openPrimaryAction()">
+        <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+        {{ primaryActionLabel }}
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <nav class="page-tabs">
+      <button [class.active]="activeTab === 'sources'" (click)="activeTab = 'sources'">
+        {{ sourcesTabLabel }}
+        <span class="tab-badge" *ngIf="connections.length">{{ connections.length }}</span>
+      </button>
+      <button [class.active]="activeTab === 'upload'" (click)="activeTab = 'upload'">
+        {{ uploadTabLabel }}
+      </button>
+    </nav>
+
+    <!-- ═══════════════════════════════════════════════ SOURCES -->
+    <ng-container *ngIf="activeTab === 'sources'">
+
+      <div class="loading-row" *ngIf="isLoadingConnections">
+        <fa-icon [icon]="['fas', 'spinner']" animation="spin"></fa-icon>
+        Loading sources…
+      </div>
+
+      <ng-container *ngIf="!isLoadingConnections">
+
+        <!-- Connected sources list -->
+        <ng-container *ngIf="connections.length">
+          <p class="section-label">Connected</p>
+
+          <div class="source-list">
+            <div
+              *ngFor="let conn of connections"
+              class="source-item"
+              [class.is-expanded]="expandedId === conn.id"
+            >
+              <!-- Row -->
+              <div class="source-row" (click)="expandSource(conn)">
+                <div class="source-icon">
+                  <fa-icon [icon]="['fas', providerIconFor(conn.provider)]"></fa-icon>
+                </div>
+                <div class="source-info">
+                  <strong>{{ conn.name }}</strong>
+                  <span>{{ sourceSubtitle(conn) }}</span>
+                </div>
+                <span class="badge badge-on">{{ isManualConnection(conn) ? 'Manual' : 'Active' }}</span>
+                <fa-icon
+                  [icon]="['fas', expandedId === conn.id ? 'chevron-up' : 'chevron-down']"
+                  class="expand-chevron"
+                ></fa-icon>
+              </div>
+
+              <!-- Expanded panel -->
+              <div class="source-panel" *ngIf="expandedId === conn.id">
+
+                <!-- Panel sub-nav -->
+                <div class="panel-nav">
+                  <button
+                    [class.active]="activeSourceView === 'browse'"
+                    (click)="activeSourceView = 'browse'"
+                  >
+                    <fa-icon [icon]="['fas', 'folder-tree']"></fa-icon>
+                    Browse
+                  </button>
+                  <button
+                    [class.active]="activeSourceView === 'ai'"
+                    (click)="activeSourceView = 'ai'"
+                  >
+                    <fa-icon [icon]="['fas', 'wand-magic-sparkles']"></fa-icon>
+                    AI Assistant
+                  </button>
+                  <div class="panel-nav-spacer"></div>
+                  <button
+                    *ngIf="!isManualConnection(conn)"
+                    class="btn-disconnect"
+                    (click)="disconnectSource(conn, $event)"
+                  >
+                    <fa-icon [icon]="['fas', 'link-slash']"></fa-icon>
+                    Disconnect
+                  </button>
+                </div>
+
+                <!-- Browse -->
+                <div class="panel-browse" *ngIf="activeSourceView === 'browse'">
+                  <app-file-browser
+                    [dataSource]="knowledgeBrowser"
+                    [allowAttach]="false"
+                    [allowPreview]="false"
+                    [allowDownload]="false"
+                    [allowDelete]="false"
+                    [showAgentInfo]="false"
+                  ></app-file-browser>
+                </div>
+
+                <!-- AI Assistant -->
+                <div class="panel-ai" *ngIf="activeSourceView === 'ai'">
+
+                  <!-- Action pills -->
+                  <div class="ai-pills">
+                    <button
+                      *ngFor="let a of aiActions"
+                      class="ai-pill"
+                      [class.active]="aiAction === a.id"
+                      (click)="selectAction(a.id)"
+                    >
+                      <fa-icon [icon]="['fas', a.icon]"></fa-icon>
+                      {{ a.label }}
+                    </button>
+                  </div>
+
+                  <!-- Prompt box -->
+                  <div class="ai-box">
+                    <textarea
+                      class="ai-textarea"
+                      [placeholder]="activeAiAction.placeholder"
+                      [(ngModel)]="aiPrompt"
+                      rows="3"
+                    ></textarea>
+                    <div class="ai-box-footer">
+                      <span class="hint-text">
+                        <fa-icon [icon]="['fas', 'info-circle']"></fa-icon>
+                        {{ activeAiAction.hint }}
+                      </span>
+                      <div class="ai-box-actions">
+                        <button
+                          class="btn-ghost btn-sm"
+                          *ngIf="aiState === 'done' || aiState === 'error'"
+                          (click)="resetAi()"
+                        >Clear</button>
+                        <button
+                          class="btn-primary btn-sm"
+                          (click)="runAi()"
+                          [disabled]="aiState === 'loading'"
+                        >
+                          <fa-icon
+                            [icon]="['fas', aiState === 'loading' ? 'spinner' : 'bolt']"
+                            [animation]="aiState === 'loading' ? 'spin' : undefined"
+                          ></fa-icon>
+                          {{ aiState === 'loading' ? 'Running…' : 'Run' }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Result -->
+                  <div class="ai-result" *ngIf="aiState === 'done' && aiResultText">
+                    <div class="ai-result-head">
+                      <fa-icon [icon]="['fas', 'check-circle']"></fa-icon>
+                      Result
+                    </div>
+                    <div class="ai-result-body">{{ aiResultText }}</div>
+                  </div>
+
+                  <!-- Error -->
+                  <div class="ai-error" *ngIf="aiState === 'error'">
+                    <fa-icon [icon]="['fas', 'exclamation-triangle']"></fa-icon>
+                    {{ aiError }}
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+
+        <!-- Empty state (no sources yet) -->
+        <div class="empty-sources" *ngIf="!connections.length && !showAddSource">
+          <fa-icon [icon]="['fas', 'cloud']"></fa-icon>
+          <p>No sources connected yet.</p>
+          <span>Connect a drive to index your files and query them with AI.</span>
+          <button class="btn-primary" (click)="showAddSource = true">
+            <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+            Connect a source
+          </button>
+        </div>
+
+        <!-- Add source panel -->
+        <div class="add-source" *ngIf="showAddSource || (!connections.length && showAddSource)">
+          <p class="section-label" *ngIf="connections.length">Add a source</p>
+
+          <div class="provider-list">
+            <button
+              *ngFor="let p of providers"
+              class="provider-row"
+              [class.is-coming]="p.status === 'coming-soon'"
+              [class.is-connected]="isProviderConnected(p.id)"
+              [disabled]="p.status === 'coming-soon' || isProviderConnected(p.id) || connectingId === p.id"
+              (click)="connectProvider(p)"
+            >
+              <div class="provider-icon" [class.muted]="p.status === 'coming-soon'">
+                <fa-icon [icon]="['fas', p.icon]"></fa-icon>
+              </div>
+              <div class="provider-info">
+                <span class="provider-name">{{ p.name }}</span>
+                <span class="provider-desc">{{ p.description }}</span>
+              </div>
+              <span class="provider-cta">
+                <ng-container *ngIf="connectingId === p.id">
+                  <fa-icon [icon]="['fas', 'spinner']" animation="spin"></fa-icon>
+                </ng-container>
+                <ng-container *ngIf="connectingId !== p.id">
+                  <span *ngIf="isProviderConnected(p.id)" class="cta-label cta-connected">Connected</span>
+                  <span *ngIf="!isProviderConnected(p.id) && p.status === 'available'" class="cta-label">Connect →</span>
+                  <span *ngIf="p.status === 'coming-soon'" class="cta-label cta-soon">Soon</span>
+                </ng-container>
+              </span>
+            </button>
+          </div>
+
+          <div class="connect-error" *ngIf="connectError">
+            <fa-icon [icon]="['fas', 'exclamation-triangle']"></fa-icon>
+            {{ connectError }}
+          </div>
+        </div>
+
+      </ng-container>
+    </ng-container>
+
+    <!-- ═══════════════════════════════════════════════ UPLOAD -->
+    <ng-container *ngIf="activeTab === 'upload'">
+
+      <!-- Banner: incoming transcript from Meetings -->
+      <div class="incoming-doc-banner" *ngIf="incomingMeetingName">
+        <fa-icon [icon]="['fas', 'clipboard-list']" class="banner-icon"></fa-icon>
+        <div class="banner-text">
+          <strong>Transcription ajoutée depuis Meetings</strong>
+          <span>« {{ incomingMeetingName }} » est prête à être indexée dans votre base de connaissances.</span>
+        </div>
+        <button class="banner-close" type="button" (click)="incomingMeetingName = null">
+          <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+        </button>
+      </div>
+
+      <p class="upload-intro">
+        Upload files to your knowledge base. They will be indexed for semantic search and AI queries.
+      </p>
+
+      <div
+        class="dropzone"
+        [class.drag-over]="isDragOver"
+        (drop)="onDrop($event)"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+      >
+        <div class="dropzone-inner">
+          <div class="dropzone-icon">
+            <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+          </div>
+          <h3>Drop files here</h3>
+          <p>PDF, DOCX, TXT, Markdown, CSV and more</p>
+          <label class="btn-primary btn-sm">
+            <fa-icon [icon]="['fas', 'folder-open']"></fa-icon>
+            Select files
+            <input type="file" multiple (change)="onFilesSelected($event)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- AI capabilities info -->
+      <div class="upload-ai-info">
+        <fa-icon [icon]="['fas', 'wand-magic-sparkles']" class="ai-info-icon"></fa-icon>
+        <div>
+          <strong>Manipulez vos documents avec l'IA</strong>
+          <p>
+            Une fois indexés, vos fichiers sont disponibles dans l'onglet <em>Sources</em> —
+            vous pouvez les résumer, les interroger, en extraire des données, les traduire ou les classer
+            directement depuis cette page.
+          </p>
+        </div>
+      </div>
+
+      <div class="file-list" *ngIf="uploadFiles.length">
+        <div class="file-row" *ngFor="let f of uploadFiles; let i = index">
+          <fa-icon [icon]="['fas', 'file']" class="file-icon"></fa-icon>
+          <span class="file-name">{{ f.name }}</span>
+          <span class="file-size">{{ formatBytes(f.size) }}</span>
+          <button class="btn-icon-sm" (click)="removeFile(i)" title="Remove">
+            <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="upload-bar" *ngIf="uploadFiles.length">
+        <span class="hint-text">
+          {{ uploadFiles.length }} file{{ uploadFiles.length > 1 ? 's' : '' }} selected
+          <span class="status-done" *ngIf="uploadStatus === 'done'">
+            <fa-icon [icon]="['fas', 'check']"></fa-icon> Indexed
+          </span>
+        </span>
+        <div class="upload-bar-actions">
+          <button class="btn-ghost" (click)="clearUpload()">Clear</button>
+          <button
+            class="btn-primary"
+            (click)="submitUpload()"
+            [disabled]="!uploadFiles.length || uploadStatus === 'uploading'"
+          >
+            <fa-icon
+              [icon]="['fas', uploadStatus === 'uploading' ? 'spinner' : 'database']"
+              [animation]="uploadStatus === 'uploading' ? 'spin' : undefined"
+            ></fa-icon>
+            {{ uploadStatus === 'uploading' ? 'Indexing…' : 'Add to Knowledge' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="ai-error" *ngIf="uploadStatus === 'error' && uploadError">
+        <fa-icon [icon]="['fas', 'exclamation-triangle']"></fa-icon>
+        {{ uploadError }}
+      </div>
+
+    </ng-container>
+
+  </div><!-- /main-container -->
+</div><!-- /files-page -->

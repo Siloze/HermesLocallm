@@ -1,0 +1,243 @@
+<div
+  class="task-journal"
+  [class.task-journal--to-left]="journalSlideDir === 'left'"
+  [class.task-journal--to-right]="journalSlideDir === 'right'"
+  *ngIf="task as t"
+>
+  <button
+    class="task-journal__page-behind task-journal__page-behind--left"
+    *ngIf="leftPeekRun as left"
+    (click)="goBack.emit()"
+  >
+    <span class="task-journal__page-behind-label">{{ formatRunLabel(left) }}</span>
+    <span class="task-journal__page-behind-status"
+      [class.ok]="left.status === 'success'"
+      [class.warn]="left.status === 'partial' || left.status === 'blocked'"
+      [class.err]="left.status === 'error' || left.status === 'failed'">
+      {{ getRunStatusLabel(left.status) }}
+    </span>
+  </button>
+
+  <ng-container *ngIf="rightPeekContent as right">
+    <button class="task-journal__page-behind task-journal__page-behind--right" (click)="goForward.emit()">
+      <ng-container *ngIf="right.run as r">
+        <span class="task-journal__page-behind-label">{{ formatRunLabel(r) }}</span>
+        <span class="task-journal__page-behind-status"
+          [class.ok]="r.status === 'success'"
+          [class.warn]="r.status === 'partial' || r.status === 'blocked'"
+          [class.err]="r.status === 'error' || r.status === 'failed'">{{ getRunStatusLabel(r.status) }}</span>
+      </ng-container>
+      <ng-container *ngIf="right.isUpcoming">
+        <span class="task-journal__page-behind-label">{{ countdownText }}</span>
+        <span class="task-journal__page-behind-status upcoming">À venir</span>
+      </ng-container>
+    </button>
+  </ng-container>
+
+  <article class="task-journal__card">
+    <div class="task-journal__nav">
+      <button class="task-journal__nav-btn" [disabled]="!canJournalGoBack" (click)="goBack.emit()" title="Page précédente">
+        <fa-icon [icon]="['fas', 'chevron-left']"></fa-icon>
+      </button>
+      <button class="task-journal__nav-btn" [disabled]="!canJournalGoForward" (click)="goForward.emit()" title="Page suivante">
+        <fa-icon [icon]="['fas', 'chevron-right']"></fa-icon>
+      </button>
+    </div>
+
+    <ng-container *ngIf="isUpcomingState; else executionPage">
+      <header class="task-journal__card-header">
+        <div class="task-journal__card-meta">
+          <span class="task-journal__card-date upcoming-badge">
+            <span class="task-journal__kicker-dot"></span>
+            À venir
+          </span>
+          <span class="task-journal__card-sep">·</span>
+          <span class="task-journal__card-date">{{ getScheduleDescription(t) }}</span>
+        </div>
+        <p class="task-journal__card-prompt">{{ t.message || t.description }}</p>
+        <div class="task-journal__card-rule"></div>
+      </header>
+
+      <div class="task-journal__card-body task-journal__card-body--center">
+        <div class="task-upcoming-clock">
+          <ng-container *ngFor="let seg of timerParts; let i = index">
+            <div class="task-upcoming-clock__sep" *ngIf="i > 0">:</div>
+            <div class="task-upcoming-clock__cell">
+              <span class="task-upcoming-clock__value">{{ seg.value }}</span>
+              <span class="task-upcoming-clock__unit">{{ seg.unit }}</span>
+            </div>
+          </ng-container>
+        </div>
+      </div>
+
+      <footer class="task-journal__card-footer">
+        <div class="task-journal__footer-pills">
+          <span class="task-journal__pill" [class.task-journal__pill--on]="t.enabled">
+            <span class="task-journal__pill-dot"></span>
+            {{ t.enabled ? 'Active' : 'Inactive' }}
+          </span>
+          <span class="task-journal__pill">
+            <fa-icon [icon]="['fas', 'play']"></fa-icon>
+            {{ journalRuns.length }} exéc.
+          </span>
+          <span class="task-journal__pill" *ngIf="journalRuns[0] as r">
+            <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+            {{ formatRunLabel(r) }}
+          </span>
+        </div>
+        <div class="task-journal__footer-actions">
+          <button type="button" class="task-journal__btn" (click)="editTask.emit(t)">
+            <fa-icon [icon]="['fas', 'pen']"></fa-icon>
+            Modifier
+          </button>
+          <button *ngIf="showHistoryButton" type="button" class="task-journal__btn task-journal__btn--ghost" (click)="viewHistory.emit(t)">
+            <fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon>
+            Historique
+          </button>
+          <button type="button" class="task-journal__btn task-journal__btn--danger" (click)="deleteTask.emit(t)">
+            <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            Supprimer
+          </button>
+        </div>
+      </footer>
+    </ng-container>
+
+    <ng-template #executionPage>
+      <header class="task-journal__card-header">
+        <div class="task-journal__card-meta">
+          <span class="task-journal__card-date">{{ formatSelectedTaskTimestamp(selectedTaskStartedAt) }}</span>
+          <span class="task-journal__card-sep">·</span>
+          <span
+            *ngIf="selectedTaskStatus as taskStatus"
+            class="task-journal__card-status"
+            [class.task-journal__card-status--ok]="taskStatus === 'success'"
+            [class.task-journal__card-status--warn]="taskStatus === 'partial'"
+            [class.task-journal__card-status--err]="taskStatus === 'error' || taskStatus === 'failed' || taskStatus === 'blocked'"
+            [class.task-journal__card-status--running]="taskStatus === 'running'"
+          >{{ getRunStatusLabel(taskStatus) }}<ng-container *ngIf="selectedTaskDurationMs"> · {{ formatDuration(selectedTaskDurationMs) }}</ng-container>
+          </span>
+        </div>
+        <p class="task-journal__card-prompt">{{ t.message || t.description }}</p>
+        <div class="task-journal__card-rule"></div>
+      </header>
+
+      <div class="task-journal__card-body">
+        <div class="task-journal__loading" *ngIf="selectedTaskContextLoading">
+          <fa-icon [icon]="['fas', 'circle-notch']" [animation]="'spin'"></fa-icon>
+        </div>
+        <ng-container *ngIf="!selectedTaskContextLoading">
+          <div class="task-chain" *ngIf="selectedTaskChain.length > 0">
+            <div class="task-chain__step" *ngFor="let node of selectedTaskChain; let last = last">
+              <div class="task-chain__node" [ngClass]="node.tone"
+                [class.task-chain__node--running]="node.isCurrent"
+                [class.task-chain__node--done]="node.status === 'completed'"
+                [class.task-chain__node--failed]="node.status === 'failed'"
+                [class.task-chain__node--selected]="selectedAgentNodeId === node.id"
+                (click)="selectAgentNode(node.id)">
+                <span class="task-chain__icon">
+                  <fa-icon [icon]="['fas', node.isCurrent ? 'circle-notch' : node.icon]" [animation]="node.isCurrent ? 'spin' : undefined"></fa-icon>
+                </span>
+                <span class="task-chain__name">{{ node.label }}</span>
+                <span class="task-chain__check" *ngIf="node.status === 'completed'"><fa-icon [icon]="['fas', 'check']"></fa-icon></span>
+                <span class="task-chain__fail" *ngIf="node.status === 'failed'"><fa-icon [icon]="['fas', 'xmark']"></fa-icon></span>
+              </div>
+              <div class="task-chain__connector" *ngIf="!last"></div>
+            </div>
+          </div>
+          <div
+            class="task-chain-current-prompt"
+            *ngIf="getDisplayedAgentPrompt()"
+          >
+            <div class="task-chain-current-prompt__label" *ngIf="getSelectedAgentLabel() as label">
+              message de {{ label }}
+            </div>
+            {{ getDisplayedAgentPrompt() }}
+          </div>
+          <div class="task-final" *ngIf="selectedTaskFinalMessageHtml && !selectedTaskContract">
+            <div class="task-final__inner" [innerHTML]="selectedTaskFinalMessageHtml"></div>
+          </div>
+
+          <div class="task-outcome" *ngIf="selectedTaskContract as contract">
+            <div class="task-outcome__summary" *ngIf="getContractSummary(contract) as summary">
+              {{ summary }}
+            </div>
+
+            <div class="task-outcome__outputs" *ngIf="getContractOutputs(contract).length">
+              <div class="task-outcome__output" *ngFor="let item of getContractOutputs(contract)">
+                <div [innerHTML]="renderMarkdown(item)"></div>
+              </div>
+            </div>
+
+            <div class="task-outcome__errors" *ngIf="getContractErrors(contract).length">
+              <div class="task-outcome__error" *ngFor="let item of getContractErrors(contract)">
+                <span>{{ item }}</span>
+              </div>
+            </div>
+
+            <div class="task-outcome__controls" *ngIf="getContractPlan(contract).length || getContractAssumptions(contract).length">
+              <button
+                type="button"
+                class="task-outcome__toggle"
+                *ngIf="getContractPlan(contract).length"
+                (click)="toggleExecutionPlan()"
+                [title]="showExecutionPlan ? 'Masquer le plan' : 'Voir le plan'"
+              >
+                <fa-icon [icon]="['fas', showExecutionPlan ? 'chevron-up' : 'list-check']"></fa-icon>
+              </button>
+              <button
+                type="button"
+                class="task-outcome__toggle"
+                *ngIf="getContractAssumptions(contract).length"
+                (click)="toggleAssumptions()"
+                [title]="showAssumptions ? 'Masquer les hypothèses' : 'Voir les hypothèses'"
+              >
+                <fa-icon [icon]="['fas', showAssumptions ? 'chevron-up' : 'lightbulb']"></fa-icon>
+              </button>
+            </div>
+
+            <div class="task-outcome__overlay" *ngIf="showExecutionPlan && getContractPlan(contract).length">
+              <div class="task-outcome__overlay-title">Plan</div>
+              <div class="task-outcome__plan">
+                <div class="task-outcome__plan-item" *ngFor="let item of getContractPlan(contract); let i = index">
+                  <span class="task-outcome__plan-index">{{ i + 1 }}</span>
+                  <span>{{ item }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="task-outcome__overlay" *ngIf="showAssumptions && getContractAssumptions(contract).length">
+              <div class="task-outcome__overlay-title">Hypothèses</div>
+              <div class="task-outcome__assumptions">
+                <div class="task-outcome__assumption" *ngFor="let item of getContractAssumptions(contract)">
+                  <span>{{ item }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="task-outcome__files" *ngIf="getContractFiles(contract).length">
+              <button
+                type="button"
+                class="task-outcome__file"
+                *ngFor="let item of getContractFiles(contract)"
+                (click)="requestFileDownload(item)"
+                [title]="'Télécharger ' + fileNameFromPath(item)"
+              >
+                <span class="task-outcome__file-icon">
+                  <fa-icon [icon]="['fas', fileIconForPath(item)]"></fa-icon>
+                </span>
+                <span class="task-outcome__file-name">{{ fileNameFromPath(item) }}</span>
+                <span class="task-outcome__file-action">
+                  <fa-icon [icon]="['fas', 'arrow-up-right-from-square']"></fa-icon>
+                </span>
+              </button>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+
+      <footer class="task-journal__card-footer">
+        <span>{{ journalIndex + 1 }} / {{ journalRuns.length }}</span>
+      </footer>
+    </ng-template>
+  </article>
+</div>

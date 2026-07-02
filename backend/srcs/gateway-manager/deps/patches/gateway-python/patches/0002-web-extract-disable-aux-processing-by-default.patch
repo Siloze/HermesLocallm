@@ -1,0 +1,43 @@
+diff --git a/tools/web_tools.py b/tools/web_tools.py
+index 9092bc3..f547f8a 100644
+--- a/tools/web_tools.py
++++ b/tools/web_tools.py
+@@ -853,7 +853,7 @@ def web_search_tool(query: str, limit: int = 5) -> str:
+ async def web_extract_tool(
+     urls: List[str],
+     format: str = None,
+-    use_llm_processing: bool = True,
++    use_llm_processing: bool = False,
+     model: Optional[str] = None,
+     min_length: int = DEFAULT_MIN_LENGTH_FOR_SUMMARIZATION
+ ) -> str:
+@@ -866,7 +866,7 @@ async def web_extract_tool(
+     Args:
+         urls (List[str]): List of URLs to extract content from
+         format (str): Desired output format ("markdown" or "html", optional)
+-        use_llm_processing (bool): Whether to process content with LLM for summarization (default: True)
++        use_llm_processing (bool): Whether to process content with LLM for summarization (default: False)
+         model (Optional[str]): The model to use for LLM processing (defaults to current auxiliary backend model)
+         min_length (int): Minimum content length to trigger LLM processing (default: 5000)
+ 
+@@ -1290,7 +1290,7 @@ WEB_SEARCH_SCHEMA = {
+ 
+ WEB_EXTRACT_SCHEMA = {
+     "name": "web_extract",
+-    "description": "Extract content from web page URLs. Returns page content in markdown format. Also works with PDF URLs (arxiv papers, documents, etc.) — pass the PDF link directly and it converts to markdown text. Pages under 5000 chars return full markdown; larger pages are LLM-summarized and capped at ~5000 chars per page. Pages over 2M chars are refused. If a URL fails or times out, use the browser tool to access it instead.",
++    "description": "Extract content from web page URLs. Returns readable page content in markdown format. Also works with PDF URLs (arxiv papers, documents, etc.) — pass the PDF link directly and it converts to markdown text. If a URL fails or times out, use the browser tool to access it instead.",
+     "parameters": {
+         "type": "object",
+         "properties": {
+@@ -1320,7 +1320,10 @@ registry.register(
+     toolset="web",
+     schema=WEB_EXTRACT_SCHEMA,
+     handler=lambda args, **kw: web_extract_tool(
+-        args.get("urls", [])[:5] if isinstance(args.get("urls"), list) else [], "markdown"),
++        args.get("urls", [])[:5] if isinstance(args.get("urls"), list) else [],
++        "markdown",
++        use_llm_processing=False,
++    ),
+     check_fn=check_web_api_key,
+     requires_env=_web_requires_env(),
+     is_async=True,

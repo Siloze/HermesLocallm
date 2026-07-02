@@ -1,0 +1,89 @@
+<div class="sidebar-container" [class.topbar]="layout === 'topbar'">
+  <!-- Compact Header -->
+  <div class="sidebar-header">
+    <div class="header-left">
+      <span class="section-title">Sessions</span>
+      <button class="refresh-btn" (click)="refreshConversations()" [class.spinning]="isRefreshing" title="Refresh">
+        <fa-icon [icon]="['fas', 'arrows-rotate']"></fa-icon>
+      </button>
+    </div>
+    <button class="new-chat-btn" (click)="createNewConversation()" title="New conversation">
+      <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+    </button>
+  </div>
+
+  <!-- Search -->
+  <div class="search-wrapper">
+    <fa-icon [icon]="['fas', 'magnifying-glass']" class="search-icon"></fa-icon>
+    <input
+      type="text"
+      class="search-input"
+      placeholder="Search..."
+      [(ngModel)]="searchQuery"
+    />
+  </div>
+
+  <!-- Conversations List -->
+  <div class="conversations-list">
+    <ng-container *ngFor="let conv of getDisplayConversations()">
+      <ng-container *ngTemplateOutlet="convItem; context: { $implicit: conv, isTask: false }"></ng-container>
+    </ng-container>
+  </div>
+</div>
+
+<!-- Conversation item template (shared for task and normal) -->
+<ng-template #convItem let-conv let-isTask="isTask">
+  <div
+    class="conversation-item"
+    [class.active]="(currentConversationId$ | async) === conv.id"
+    [class.show-actions]="hoveredConversationId === conv.id"
+    [class.task-conv]="isTask"
+    (mouseenter)="hoveredConversationId = conv.id"
+    (mouseleave)="hoveredConversationId = null"
+    (click)="selectConversation(conv)"
+    (dblclick)="startRename($event, conv)"
+  >
+    <div class="conv-icon" [class.task-icon]="isTask">
+      <fa-icon [icon]="['fas', isTask ? 'clock' : 'message']"></fa-icon>
+    </div>
+    <div class="conv-content">
+      <!-- Normal display -->
+      <div
+        class="conv-title"
+        *ngIf="editingId !== conv.id"
+        [title]="isTask ? displayTitle(conv) : (isPlaceholderConversation(conv) ? (conv.title || 'Nouveau chat') : (conv.title || conv.id))"
+      >
+        {{ isTask ? displayTitle(conv) : (isPlaceholderConversation(conv) ? (conv.title || 'Nouveau chat') : (conv.title || conv.id)) }}
+      </div>
+      <!-- Inline rename input -->
+      <input
+        *ngIf="editingId === conv.id"
+        [id]="'rename-input-' + conv.id"
+        class="rename-input"
+        [(ngModel)]="editTitle"
+        (keydown)="onRenameKeydown($event, conv)"
+        (blur)="saveRename(conv)"
+        (click)="$event.stopPropagation()"
+      />
+      <div class="conv-meta" *ngIf="conv.updated_at && editingId !== conv.id && !isPlaceholderConversation(conv)">
+        {{ formatDate(conv.updated_at) }}
+      </div>
+    </div>
+    <div class="conv-actions" *ngIf="editingId !== conv.id && !isPlaceholderConversation(conv)">
+      <button
+        class="conv-action-btn"
+        (click)="startRename($event, conv)"
+        title="Rename"
+      >
+        <fa-icon [icon]="['fas', 'pen']"></fa-icon>
+      </button>
+      <button
+        class="conv-action-btn danger"
+        (click)="deleteConversation($event, conv)"
+        title="Delete"
+      >
+        <fa-icon [icon]="['fas', 'trash']"></fa-icon>
+      </button>
+    </div>
+  </div>
+</ng-template>

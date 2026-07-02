@@ -1,0 +1,31 @@
+diff --git a/tools/skills_tool.py b/tools/skills_tool.py
+--- a/tools/skills_tool.py
++++ b/tools/skills_tool.py
+@@ -687,6 +687,10 @@
+         JSON string with minimal skill info: name, description, category
+     """
+     try:
++        category_filter = str(category or "").strip()
++        if category_filter.lower() in {"", "all", "any", "*"}:
++            category_filter = ""
++
+         if not SKILLS_DIR.exists():
+             SKILLS_DIR.mkdir(parents=True, exist_ok=True)
+             return json.dumps(
+@@ -714,8 +718,14 @@
+             )
+ 
+         # Filter by category if specified
+-        if category:
+-            all_skills = [s for s in all_skills if s.get("category") == category]
++        if category_filter:
++            normalized_filter = category_filter.lower()
++            all_skills = [
++                s
++                for s in all_skills
++                if str(s.get("category") or "").lower() == normalized_filter
++                or str(s.get("name") or "").lower() == normalized_filter
++            ]
+ 
+         # Sort by category then name
+         all_skills = _sort_skills(all_skills)

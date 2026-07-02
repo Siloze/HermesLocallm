@@ -1,0 +1,194 @@
+@import 'src/styles.scss';
+
+$accent:         var(--color-primary);
+$text-primary:   var(--color-text-primary);
+$text-muted:     var(--color-text-muted);
+$border-color:   var(--color-border);
+$bg-card:        var(--color-background-card);
+$bg-soft:        var(--color-background-soft);
+
+// ── Area ──────────────────────────────────────────────────────────
+.chat-input-area {
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-background-light);
+}
+
+// ── Attached files ────────────────────────────────────────────────
+.attached-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attached-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: $text-primary;
+  animation: popIn 0.15s var(--ease-spring);
+}
+
+.pill-icon {
+  color: $accent;
+  font-size: 11px;
+}
+
+.pill-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill-remove {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  transition: color 100ms ease;
+  padding: 0;
+
+  &:hover { color: var(--color-danger); }
+}
+
+// ── Lock note ─────────────────────────────────────────────────────
+.input-lock-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: $text-muted;
+  font-style: italic;
+  padding: 0 2px;
+
+  fa-icon { font-size: 11px; color: var(--color-warning); }
+}
+
+// ── Input container ───────────────────────────────────────────────
+.input-container {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 6px 8px 6px 10px;
+  transition: border-color 120ms ease;
+
+  &.input-container--focused {
+    border-color: rgba(var(--color-primary-rgb), 0.5);
+  }
+}
+
+// ── Attach button ─────────────────────────────────────────────────
+.attach-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  transition: color 100ms ease, background 100ms ease;
+  align-self: flex-end;
+  margin-bottom: 2px;
+
+  &:hover:not(:disabled) {
+    color: $accent;
+    background: rgba(var(--color-primary-rgb), 0.08);
+  }
+
+  &:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+// ── Textarea ──────────────────────────────────────────────────────
+.chat-textarea {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: $text-primary;
+  min-height: 36px;
+  max-height: 140px;
+  overflow-y: auto;
+  padding: 0;
+  box-shadow: none;
+
+  &::placeholder { color: $text-muted; }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  // Override global textarea styles
+  width: 100%;
+  appearance: none;
+}
+
+// ── Send button ───────────────────────────────────────────────────
+.send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: $accent;
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+  align-self: flex-end;
+
+  &:hover:not(:disabled) {
+    opacity: 0.88;
+    transform: scale(1.05);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  &.send-btn--loading {
+    background: rgba(var(--color-danger-rgb), 0.15);
+    color: var(--color-danger);
+    border: 1px solid rgba(var(--color-danger-rgb), 0.3);
+  }
+}
+
+// ── Hint ──────────────────────────────────────────────────────────
+.input-hint {
+  font-size: 10px;
+  color: $text-muted;
+  text-align: center;
+  margin: 0;
+}

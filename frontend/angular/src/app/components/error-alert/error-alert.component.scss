@@ -1,0 +1,42 @@
+@use '../../../styles.scss' as *;
+
+.error-notification {
+    position: fixed;
+    top: var(--spacing-lg);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(var(--color-error-rgb), 0.1); // Light tint of error color
+    color: var(--color-error); // Error color for text
+    padding: var(--spacing-md);
+    border: 1px solid rgba(var(--color-error-rgb), 0.3); // Subtle error border
+    border-radius: var(--border-radius-md);
+    display: flex; // Use flexbox for alignment
+    align-items: center;
+    justify-content: space-between; // Space between message and close button
+    gap: var(--spacing-md);
+    box-shadow: var(--shadow-md); // Subtle shadow
+    font-family: var(--font-family-body);
+    font-size: var(--font-size-base);
+    width: max-content;
+    max-width: min(560px, calc(100vw - (var(--spacing-lg) * 2)));
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    z-index: 1000; // Ensure it's above other content
+  }
+  button {
+    background: transparent;
+    border: none;
+    font-size: var(--font-size-lg); // Use a larger size for close icon
+    cursor: pointer;
+    color: var(--color-error); // Error color for button
+    margin-left: 0;
+    padding: var(--spacing-xs);
+    border-radius: var(--border-radius-sm);
+    transition: background-color 0.2s ease;
+    flex: 0 0 auto;
+
+    &:hover {
+        background-color: rgba(var(--color-error-rgb), 0.1);
+    }
+  }

@@ -1,0 +1,73 @@
+<div class="modal-overlay" (click)="closeModal()">
+  <div class="modal modal-history" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-section">
+        <fa-icon [icon]="['fas', 'clock']" class="modal-icon-inline"></fa-icon>
+        <div>
+          <h2>Execution History</h2>
+          <p class="task-name-subtitle">{{ task.name }}</p>
+        </div>
+      </div>
+      <button class="close-btn" (click)="closeModal()">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="history-loading" *ngIf="isLoading">
+        <fa-icon [icon]="['fas', 'spinner']" [animation]="'spin'"></fa-icon>
+        <p>Loading execution history...</p>
+      </div>
+
+      <div class="history-empty" *ngIf="!isLoading && hasNoHistory">
+        <div class="empty-icon">
+          <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+        </div>
+        <h3>No executions yet</h3>
+        <p>This task hasn't been executed yet. Once it runs, the execution history will appear here.</p>
+        <div class="task-info">
+          <div class="info-item" *ngIf="!task.enabled">
+            <fa-icon [icon]="['fas', 'exclamation-circle']"></fa-icon>
+            <span>Task is currently disabled</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="history-runs" *ngIf="!isLoading && !hasNoHistory">
+        <div
+          class="run-item"
+          *ngFor="let run of runs"
+          [ngClass]="getStatusClass(run.status)"
+        >
+          <div class="run-header">
+            <div class="run-status">
+              <fa-icon
+                [icon]="['fas', normalizeStatus(run.status) === 'success' ? 'check-circle' : normalizeStatus(run.status) === 'running' ? 'spinner' : normalizeStatus(run.status) === 'warning' ? 'triangle-exclamation' : 'circle-xmark']"
+              ></fa-icon>
+              <span class="status-label">{{ getStatusLabel(run.status) }}</span>
+            </div>
+            <div class="run-time" *ngIf="run.startedAt">
+              {{ formatTimestamp(run.startedAt) }}
+            </div>
+          </div>
+          <div class="run-details">
+            <span class="run-duration" *ngIf="run.durationMs">
+              <fa-icon [icon]="['fas', 'check-circle']"></fa-icon>
+              {{ formatDuration(run.durationMs) }}
+            </span>
+          </div>
+          <div class="run-summary" *ngIf="run.summary">
+            {{ run.summary }}
+          </div>
+          <div class="run-error" *ngIf="run.error">
+            {{ run.error }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-secondary" (click)="closeModal()">Close</button>
+    </div>
+  </div>
+</div>

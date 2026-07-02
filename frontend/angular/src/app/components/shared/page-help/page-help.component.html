@@ -1,0 +1,28 @@
+<!-- Trigger button (inline in topbar) -->
+<button class="help-btn" (click)="toggle()" [class.active]="visible" title="Help">
+  <fa-icon [icon]="['fas', 'circle-question']"></fa-icon>
+</button>
+
+<!-- Overlay backdrop + panel -->
+<div class="help-backdrop" *ngIf="visible" (click)="close()">
+  <div class="help-panel" (click)="$event.stopPropagation()">
+    <div class="help-header">
+      <div class="help-header-title">
+        <fa-icon [icon]="['fas', 'circle-question']"></fa-icon>
+        <span>{{ pageTitle }}</span>
+      </div>
+      <button class="help-close" (click)="close()">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+
+    <div class="help-body">
+      <div class="help-section" *ngFor="let section of sections">
+        <h4 class="help-section-title">{{ section.title }}</h4>
+        <ul class="help-section-items">
+          <li *ngFor="let item of section.items">{{ item }}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

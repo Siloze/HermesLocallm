@@ -1,0 +1,198 @@
+<div class="modal-overlay" (click)="cancel()">
+  <div class="modal" [class.modal--compact]="hideMessageField" (click)="$event.stopPropagation()">
+
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <fa-icon [icon]="['fas', 'list-check']"></fa-icon>
+        <h2>{{ task ? 'Modifier la tâche' : 'Nouvelle tâche' }}</h2>
+      </div>
+      <button class="close-btn" (click)="cancel()">
+        <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+      </button>
+    </div>
+
+    <div class="modal-body" [class.modal-body--compact]="hideMessageField">
+      <div class="form-section form-section--hero" *ngIf="!hideMessageField">
+        <label for="message" class="section-label">
+          <fa-icon [icon]="['fas', 'comment-dots']"></fa-icon>
+          Que doit faire l'agent ?
+        </label>
+        <textarea
+          id="message"
+          [(ngModel)]="formData.message"
+          placeholder="Ex : Génère un résumé de mes emails non lus et liste les tâches prioritaires…"
+          class="form-textarea"
+          rows="4"
+        ></textarea>
+      </div>
+
+      <div class="form-section">
+        <label for="task-name" class="section-label">
+          <fa-icon [icon]="['fas', 'tag']"></fa-icon>
+          Nom de la tâche
+        </label>
+        <input
+          id="task-name"
+          type="text"
+          [(ngModel)]="formData.name"
+          placeholder="Ex : Rapport quotidien"
+          class="form-input"
+        />
+      </div>
+
+      <div class="form-section">
+        <label class="section-label">
+          <fa-icon [icon]="['fas', 'clock']"></fa-icon>
+          Quand exécuter ?
+        </label>
+
+        <div class="sched-pills">
+          <button
+            type="button"
+            class="sched-pill"
+            [class.active]="formData.schedule_type === 'once'"
+            (click)="formData.schedule_type = 'once'; onScheduleTypeChange()"
+          >
+            <fa-icon [icon]="['fas', 'calendar-check']"></fa-icon>
+            Une fois
+          </button>
+          <button
+            type="button"
+            class="sched-pill"
+            [class.active]="formData.schedule_type === 'interval'"
+            (click)="formData.schedule_type = 'interval'; onScheduleTypeChange()"
+          >
+            <fa-icon [icon]="['fas', 'rotate']"></fa-icon>
+            Répéter
+          </button>
+          <button
+            type="button"
+            class="sched-pill"
+            [class.active]="formData.schedule_type === 'cron'"
+            (click)="formData.schedule_type = 'cron'; onScheduleTypeChange()"
+          >
+            <fa-icon [icon]="['fas', 'terminal']"></fa-icon>
+            Avancé (cron)
+          </button>
+        </div>
+
+        <div class="sched-config" *ngIf="formData.schedule_type === 'once'">
+          <input
+            type="datetime-local"
+            [(ngModel)]="formData.at"
+            class="form-input"
+          />
+          <p class="form-hint">La tâche sera exécutée une seule fois à la date choisie.</p>
+        </div>
+
+        <div class="sched-config" *ngIf="formData.schedule_type === 'interval'">
+          <div class="interval-chips">
+            <button
+              type="button"
+              class="interval-chip"
+              *ngFor="let p of intervalPresets"
+              [class.active]="formData.interval === p.value"
+              (click)="selectIntervalPreset(p)"
+            >{{ p.label }}</button>
+          </div>
+          <input
+            type="text"
+            [(ngModel)]="formData.interval"
+            placeholder="1h"
+            class="form-input"
+            style="margin-top: 10px;"
+          />
+          <p class="form-hint">Format : chiffre + unité — ex : 30m, 2h, 1d</p>
+        </div>
+
+        <div class="sched-config" *ngIf="formData.schedule_type === 'cron'">
+          <div class="cron-row">
+            <input
+              type="text"
+              [(ngModel)]="formData.cron_expression"
+              placeholder="0 9 * * *"
+              class="form-input cron-input"
+            />
+            <button
+              type="button"
+              class="cron-help-btn"
+              [class.active]="showCronHelper"
+              (click)="showCronHelper = !showCronHelper"
+              title="Raccourcis"
+            >
+              <fa-icon [icon]="['fas', 'circle-question']"></fa-icon>
+            </button>
+          </div>
+          <p class="form-hint">minute heure jour mois jour-semaine — ex : "0 9 * * 1-5" = lun–ven à 9h</p>
+
+          <div class="cron-presets" *ngIf="showCronHelper">
+            <button
+              type="button"
+              class="cron-preset"
+              *ngFor="let p of cronPresets"
+              (click)="selectCronPreset(p)"
+            >
+              <span class="cron-preset__label">{{ p.label }}</span>
+              <code class="cron-preset__val">{{ p.value }}</code>
+            </button>
+          </div>
+
+          <div class="tz-row">
+            <label class="tz-label">Fuseau horaire</label>
+            <select [(ngModel)]="formData.timezone" class="form-select tz-select">
+              <option *ngFor="let tz of timezones" [value]="tz">{{ tz }}</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <details class="advanced-section">
+        <summary class="advanced-toggle">
+          <fa-icon [icon]="['fas', 'sliders']"></fa-icon>
+          <span>Options avancées</span>
+          <fa-icon [icon]="['fas', 'chevron-down']" class="adv-chevron"></fa-icon>
+        </summary>
+        <div class="advanced-body">
+
+          <div class="form-section">
+            <label for="session-id" class="section-label">Session</label>
+            <select
+              id="session-id"
+              [(ngModel)]="formData.session_id"
+              class="form-select"
+              [disabled]="loadingConversations"
+            >
+              <option value="">Nouvelle session (créée au premier lancement)</option>
+              <option *ngFor="let conv of conversations" [value]="conv.id">
+                {{ conv.title || conv.id }}
+              </option>
+            </select>
+            <p class="form-hint">{{ loadingConversations ? 'Chargement…' : 'Choisissez une session existante ou laissez créer automatiquement.' }}</p>
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" [(ngModel)]="formData.enabled" class="toggle-check" />
+            <span class="toggle-label">Activer immédiatement</span>
+          </label>
+
+        </div>
+      </details>
+
+      <div class="form-error" *ngIf="error">
+        <fa-icon [icon]="['fas', 'circle-exclamation']"></fa-icon>
+        {{ error }}
+      </div>
+
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-ghost" (click)="cancel()" [disabled]="isSaving">Annuler</button>
+      <button class="btn-primary" (click)="save()" [disabled]="isSaving">
+        <fa-icon [icon]="['fas', 'circle-notch']" [animation]="'spin'" *ngIf="isSaving"></fa-icon>
+        <fa-icon [icon]="['fas', 'check']" *ngIf="!isSaving"></fa-icon>
+        {{ isSaving ? 'Enregistrement…' : (task ? 'Mettre à jour' : 'Créer la tâche') }}
+      </button>
+    </div>
+
+  </div>
+</div>

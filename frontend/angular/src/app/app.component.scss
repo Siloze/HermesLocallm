@@ -1,0 +1,149 @@
+/* Mobile top bar — visible only on small screens */
+.mobile-topbar {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background-card);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.mobile-menu-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+
+  &:hover {
+    background: var(--color-background-soft);
+    color: var(--color-text-primary);
+  }
+}
+
+.mobile-brand {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 1100px) {
+  .mobile-topbar {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+  }
+}
+
+.status-bar {
+  position: fixed;
+  bottom: 20px;
+  left: calc(var(--sidebar-width, 224px) + 16px);
+  z-index: 9999;
+  font-size: 12px;
+  font-weight: 500;
+  animation: toastRise 0.2s var(--ease-spring, ease) both;
+  max-width: min(360px, calc(100vw - var(--sidebar-width, 224px) - 32px));
+
+  --bar-color: var(--color-warning, #f59e0b);
+  --bar-color-rgb: var(--color-warning-rgb, 245, 158, 11);
+
+  &--warn  {
+    --bar-color: var(--color-warning, #f59e0b);
+    --bar-color-rgb: var(--color-warning-rgb, 245, 158, 11);
+  }
+  &--error {
+    --bar-color: var(--color-danger, #ef4444);
+    --bar-color-rgb: var(--color-danger-rgb, 239, 68, 68);
+  }
+}
+
+.status-bar-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-background-card);
+  border: 1px solid rgba(var(--bar-color-rgb), 0.3);
+  border-left: 3px solid var(--bar-color);
+  border-radius: 8px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  transition: border-color 120ms ease;
+
+  &:hover { border-color: rgba(var(--bar-color-rgb), 0.5); }
+
+  fa-icon:first-of-type {
+    font-size: 11px;
+    color: var(--bar-color);
+    flex-shrink: 0;
+  }
+}
+
+.status-bar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bar-color);
+  flex-shrink: 0;
+  animation: statusPulse 1.5s ease-in-out infinite;
+}
+
+.status-bar-label {
+  flex: 1;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-bar-chevron {
+  font-size: 9px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.status-bar-detail {
+  margin-top: 4px;
+  padding: 8px 12px;
+  background: var(--color-background-soft);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--bar-color);
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+@keyframes toastRise {
+  from { transform: translateY(8px); opacity: 0; }
+  to   { transform: translateY(0);   opacity: 1; }
+}
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.4; transform: scale(0.75); }
+}
+
+@media (max-width: 1100px) {
+  .status-bar {
+    left: 16px;
+    max-width: min(360px, calc(100vw - 32px));
+  }
+}

@@ -1,0 +1,180 @@
+<div class="knowledge-page" [class.page-offset]="!embedded">
+  <div class="main-container">
+
+    <div class="page-header">
+      <div class="page-title">
+        <fa-icon [icon]="['fas', 'book']" class="title-icon"></fa-icon>
+        <h1>Knowledge</h1>
+      </div>
+      <button class="btn-primary" (click)="activeKnowledgeTab = 'sources'">
+        <fa-icon [icon]="['fas', 'plus']"></fa-icon>
+        Add source
+      </button>
+    </div>
+
+    <nav class="page-tabs">
+      <button type="button" [class.active]="activeKnowledgeTab === 'sources'" (click)="activeKnowledgeTab = 'sources'">
+        Sources
+        <span class="tab-count">{{ connections.length + 1 }}</span>
+      </button>
+      <button type="button" [class.active]="activeKnowledgeTab === 'upload'" (click)="activeKnowledgeTab = 'upload'">Upload</button>
+      <button type="button" [class.active]="activeKnowledgeTab === 'library'" (click)="activeKnowledgeTab = 'library'">Library</button>
+    </nav>
+
+    <!-- ================================================================ -->
+    <!-- Sources tab                                                       -->
+    <!-- ================================================================ -->
+    <ng-container *ngIf="activeKnowledgeTab === 'sources'">
+
+      <div class="sources-list">
+
+        <!-- Source manuelle — toujours présente -->
+        <div class="source-row source-row--manual" (click)="activeKnowledgeTab = 'upload'">
+          <div class="source-row-icon source-row-icon--manual">
+            <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+          </div>
+          <div class="source-row-info">
+            <strong>Fichiers manuels</strong>
+            <span>Upload manuel · {{ manualDocCount }} document{{ manualDocCount !== 1 ? 's' : '' }}</span>
+          </div>
+          <span class="source-pill source-pill--manual">Manuel</span>
+          <div class="source-row-actions">
+            <button class="btn-ghost" (click)="$event.stopPropagation(); activeKnowledgeTab = 'upload'">Upload</button>
+          </div>
+        </div>
+
+        <!-- Sources connecteurs -->
+        <div
+          class="source-row"
+          *ngFor="let connection of connections"
+          [class.selected]="selectedConnection?.id === connection.id"
+        >
+          <div class="source-row-icon">
+            <fa-icon [icon]="['fas', connection.provider === 'dropbox' ? 'box-archive' : (connection.provider === 'box' ? 'box-open' : 'cloud')]"></fa-icon>
+          </div>
+          <div class="source-row-info">
+            <strong>{{ connection.name }}</strong>
+            <span>{{ connection.provider.toUpperCase() }}</span>
+          </div>
+          <span class="source-pill connected">Connected</span>
+          <div class="source-row-actions">
+            <button class="btn-ghost" (click)="selectConnection(connection); activeKnowledgeTab = 'library'">Browse</button>
+            <button class="btn-ghost btn-danger" (click)="removeSource(connection.id)">Remove</button>
+          </div>
+        </div>
+
+      </div>
+
+      <p class="section-label">Add a source</p>
+
+      <div class="source-options">
+        <button
+          class="source-option"
+          type="button"
+          *ngFor="let source of availableSources"
+          [class.disabled]="source.status === 'coming-soon'"
+          [disabled]="source.status === 'coming-soon' || isSourceConnected(source.id) || connectingSourceId === source.id"
+          (click)="addSource(source)"
+        >
+          <div class="source-option-icon" [class.muted]="source.status === 'coming-soon'">
+            <fa-icon [icon]="['fas', source.icon]"></fa-icon>
+          </div>
+          <div class="source-option-info">
+            <h4>{{ source.name }}</h4>
+            <p>{{ source.description }}</p>
+          </div>
+          <div class="source-option-meta">
+            <span class="source-option-status" [class.coming]="source.status === 'coming-soon'">
+              {{ isSourceConnected(source.id) ? 'Connected' : getSourceStatusLabel(source.status) }}
+            </span>
+            <span class="source-option-action" *ngIf="connectingSourceId === source.id">
+              <fa-icon [icon]="['fas', 'spinner']" animation="spin"></fa-icon>
+              Connecting...
+            </span>
+            <span class="source-option-action" *ngIf="connectingSourceId !== source.id && !isSourceConnected(source.id)">
+              {{ source.status === 'coming-soon' ? 'Soon' : source.actionLabel }}
+            </span>
+            <span class="source-option-action" *ngIf="isSourceConnected(source.id)">Added</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="add-source-error" *ngIf="connectError">
+        <fa-icon [icon]="['fas', 'triangle-exclamation']"></fa-icon>
+        <span>{{ connectError }}</span>
+      </div>
+
+    </ng-container>
+
+    <!-- ================================================================ -->
+    <!-- Upload tab                                                        -->
+    <!-- ================================================================ -->
+    <ng-container *ngIf="activeKnowledgeTab === 'upload'">
+
+      <div
+        class="dropzone"
+        [class.drag-over]="isDragOver"
+        (drop)="onDrop($event)"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave($event)"
+      >
+        <div class="dropzone-inner">
+          <div class="dropzone-icon">
+            <fa-icon [icon]="['fas', 'cloud-arrow-up']"></fa-icon>
+          </div>
+          <h2>Drop files here</h2>
+          <p>PDF, DOCX, TXT, or Markdown.</p>
+          <button class="btn-primary" (click)="openFileDialog()">Select files</button>
+          <input #fileInput type="file" multiple (change)="onFilesSelected($event)" />
+        </div>
+      </div>
+
+      <div class="upload-footer">
+        <span class="muted-text" *ngIf="!files.length">No files selected yet.</span>
+        <span class="muted-text" *ngIf="files.length">{{ files.length }} file(s) ready to index.</span>
+        <div class="upload-actions">
+          <button class="btn-ghost" (click)="clearFiles()" [disabled]="!files.length">Clear</button>
+          <button class="btn-primary" (click)="uploadPlaceholder()" [disabled]="!files.length || status === 'uploading'">
+            Send to Knowledge
+          </button>
+        </div>
+      </div>
+
+    </ng-container>
+
+    <!-- ================================================================ -->
+    <!-- Library tab                                                       -->
+    <!-- ================================================================ -->
+    <ng-container *ngIf="activeKnowledgeTab === 'library'">
+
+      <div class="library-card" *ngIf="selectedConnection; else emptyLibrary">
+        <div class="library-source-bar">
+          <div class="library-title">
+            <fa-icon [icon]="['fas', 'folder-open']"></fa-icon>
+            <span>{{ selectedConnection.name }}</span>
+          </div>
+          <button class="btn-ghost" (click)="activeKnowledgeTab = 'sources'">Change source</button>
+        </div>
+        <app-file-browser
+          class="knowledge-browser"
+          [dataSource]="knowledgeBrowser"
+          [allowAttach]="false"
+          [allowPreview]="false"
+          [allowDownload]="false"
+          [allowDelete]="false"
+          [showAgentInfo]="false"
+        ></app-file-browser>
+      </div>
+
+      <ng-template #emptyLibrary>
+        <div class="empty-state">
+          <fa-icon [icon]="['fas', 'book']"></fa-icon>
+          <p>Select a source to browse its files.</p>
+          <button class="btn-ghost" (click)="activeKnowledgeTab = 'sources'">Go to Sources</button>
+        </div>
+      </ng-template>
+
+    </ng-container>
+
+  </div>
+</div>

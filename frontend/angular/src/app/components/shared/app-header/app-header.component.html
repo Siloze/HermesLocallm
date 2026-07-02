@@ -1,0 +1,535 @@
+<!-- Desktop sidebar -->
+<aside
+  class="app-sidebar"
+  [class.panel-open]="!!activeFamily"
+  (mouseleave)="clearTransientHover()"
+>
+  <!-- Logo header -->
+  <div class="sidebar-logo">
+    <a class="logo-link" routerLink="/dashboard" (click)="onPanelNavigate()">
+      <div class="logo-icon">
+        <fa-icon [icon]="['fas', 'bolt']"></fa-icon>
+      </div>
+      <div class="logo-text">
+        <span class="logo-name">Locallm</span>
+        <span class="logo-tag">Accélerez vos tâches</span>
+      </div>
+    </a>
+  </div>
+
+  <!-- Main nav -->
+  <nav class="sidebar-nav" aria-label="Navigation principale">
+    <!-- Dashboard -->
+    <a
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive('/dashboard')"
+      routerLink="/dashboard"
+      title="Dashboard"
+      (mouseenter)="closeFamilyPanel()"
+      (click)="onPanelNavigate()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', 'chart-line']"></fa-icon></span>
+      <span class="nav-label">Dashboard</span>
+    </a>
+
+    <!-- Top-level modules -->
+    <a
+      *ngFor="let item of topLevelNavItems.slice(1)"
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive(item.route)"
+      [routerLink]="item.route"
+      [attr.title]="item.label"
+      (mouseenter)="closeFamilyPanel()"
+      (click)="onPanelNavigate()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', item.icon]"></fa-icon></span>
+      <span class="nav-label">{{ item.label }}</span>
+    </a>
+
+    <!-- Family buttons -->
+    <button
+      *ngFor="let family of navFamilies"
+      type="button"
+      class="nav-item"
+      [class.active]="isFamilyActive(family)"
+      [class.open]="activeFamily?.id === family.id"
+      [attr.title]="family.label"
+      (mouseenter)="setHoveredFamily(family.id)"
+      (focus)="setHoveredFamily(family.id)"
+      (click)="toggleFamilyPanel(family.id)"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', family.icon]"></fa-icon></span>
+      <span class="nav-label">{{ family.label }}</span>
+      <span class="nav-badge" *ngIf="familyBadge(family) as badge">{{ badge }}</span>
+      <span class="nav-chevron"><fa-icon [icon]="['fas', 'chevron-right']"></fa-icon></span>
+    </button>
+
+    <!-- Module Hub -->
+    <a
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive('/modules')"
+      routerLink="/modules"
+      title="Catalogue des modules"
+      (mouseenter)="closeFamilyPanel()"
+      (click)="onPanelNavigate()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', 'layer-group']"></fa-icon></span>
+      <span class="nav-label">Modules</span>
+    </a>
+  </nav>
+
+  <!-- Footer -->
+  <div class="sidebar-footer">
+    <div class="sidebar-activity">
+      <button
+        class="nav-item"
+        type="button"
+        (click)="toggleActivityPanel()"
+        title="Activité récente"
+      >
+        <span class="nav-icon"><fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon></span>
+        <span class="nav-label">Activité récente</span>
+        <span class="nav-badge" *ngIf="activityRunningCount() > 0">{{ activityRunningCount() > 99 ? '99+' : activityRunningCount() }}</span>
+      </button>
+
+      <div class="activity-quick-list" *ngIf="quickActivities().length > 0">
+        <button
+          type="button"
+          class="activity-quick-item"
+          *ngFor="let activity of quickActivities()"
+          (click)="openActivity(activity)"
+          [attr.title]="activity.title"
+        >
+          <span class="activity-quick-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+          <span class="activity-quick-item__icon">
+            <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+          </span>
+          <span class="activity-quick-item__copy">
+            <span class="activity-quick-item__title">{{ activity.title }}</span>
+            <span class="activity-quick-item__meta">{{ activityModuleLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="activity-panel" *ngIf="showActivityPanel">
+        <div class="activity-panel__header">
+          <div class="activity-panel__title">
+            <strong>Activité récente</strong>
+            <span>{{ activityRunningCount() }} en cours</span>
+          </div>
+          <button type="button" class="activity-panel__clear" (click)="clearCompletedActivities()">Nettoyer</button>
+        </div>
+        <div class="activity-panel__list" *ngIf="activities.length > 0; else noActivity">
+          <div class="activity-panel__group" *ngIf="runningActivities().length > 0">
+            <span class="activity-panel__group-title">En cours</span>
+          </div>
+          <button
+            type="button"
+            class="activity-item"
+            *ngFor="let activity of runningActivities()"
+            (click)="openActivity(activity)"
+          >
+            <span class="activity-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+            <span class="activity-item__module-icon">
+              <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+            </span>
+            <span class="activity-item__content">
+              <span class="activity-item__title">{{ activity.title }}</span>
+              <span class="activity-item__detail" *ngIf="activity.detail">{{ activity.detail }}</span>
+              <span class="activity-item__meta">{{ activityModuleLabel(activity) }} · {{ activityStatusLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+            </span>
+            <span class="activity-item__dismiss" (click)="dismissActivity($event, activity)">
+              <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            </span>
+          </button>
+
+          <div class="activity-panel__group" *ngIf="completedActivities().length > 0">
+            <span class="activity-panel__group-title">Récentes</span>
+          </div>
+          <button
+            type="button"
+            class="activity-item"
+            *ngFor="let activity of completedActivities()"
+            (click)="openActivity(activity)"
+          >
+            <span class="activity-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+            <span class="activity-item__module-icon">
+              <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+            </span>
+            <span class="activity-item__content">
+              <span class="activity-item__title">{{ activity.title }}</span>
+              <span class="activity-item__detail" *ngIf="activity.detail">{{ activity.detail }}</span>
+              <span class="activity-item__meta">{{ activityModuleLabel(activity) }} · {{ activityStatusLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+            </span>
+            <span class="activity-item__dismiss" (click)="dismissActivity($event, activity)">
+              <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            </span>
+          </button>
+        </div>
+        <ng-template #noActivity>
+          <div class="activity-panel__empty">Aucune activité récente pour le moment.</div>
+        </ng-template>
+      </div>
+    </div>
+
+    <button
+      *ngIf="showSettingsToggle"
+      class="nav-item"
+      type="button"
+      (click)="onSettingsClick()"
+      title="Paramètres"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', 'sliders']"></fa-icon></span>
+      <span class="nav-label">Paramètres</span>
+    </button>
+
+    <div class="sidebar-user" *ngIf="currentUser">
+      <button class="user-button" type="button" (click)="toggleUserMenu()" title="Compte utilisateur">
+        <div class="user-avatar">{{ getInitials() }}</div>
+        <span class="user-name">{{ currentUser.username }}</span>
+        <fa-icon [icon]="['fas', showUserMenu ? 'chevron-down' : 'chevron-up']" class="user-chevron"></fa-icon>
+      </button>
+
+      <div class="user-dropdown" *ngIf="showUserMenu" (mouseleave)="closeUserMenu()">
+        <div class="dropdown-header">
+          <div class="dropdown-avatar">{{ getInitials() }}</div>
+          <div class="dropdown-user-info">
+            <span class="dropdown-username">{{ currentUser.username }}</span>
+            <span class="dropdown-role">{{ currentUser.is_admin ? 'Administrator' : 'User' }}</span>
+          </div>
+        </div>
+        <div class="dropdown-divider"></div>
+        <a class="dropdown-item" routerLink="/dashboard" (click)="closeUserMenu()">
+          <fa-icon [icon]="['fas', 'chart-line']"></fa-icon>
+          <span>Dashboard</span>
+        </a>
+        <button class="dropdown-item" type="button" (click)="onSettingsClick()">
+          <fa-icon [icon]="['fas', 'sliders']"></fa-icon>
+          <span>Paramètres</span>
+        </button>
+        <a class="dropdown-item dropdown-item--admin" routerLink="/admin" (click)="closeUserMenu()" *ngIf="currentUser?.is_admin">
+          <fa-icon [icon]="['fas', 'shield-halved']"></fa-icon>
+          <span>Admin panel</span>
+        </a>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item logout" type="button" (click)="logout()">
+          <fa-icon [icon]="['fas', 'right-from-bracket']"></fa-icon>
+          <span>Déconnexion</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Family flyout panel -->
+  <aside
+    class="family-panel"
+    *ngIf="activeFamily as family"
+    (mouseenter)="setHoveredFamily(family.id)"
+  >
+    <div class="family-panel__header">
+      <div class="family-panel__copy">
+        <span class="family-panel__kicker">Famille</span>
+        <strong>{{ family.label }}</strong>
+      </div>
+      <a
+        class="family-panel__link"
+        [routerLink]="familyModulesRoute(family)"
+        (click)="onPanelNavigate()"
+      >
+        Voir tout
+      </a>
+    </div>
+
+    <nav class="family-panel__list" aria-label="Modules de la famille">
+      <a
+        *ngFor="let module of family.modules"
+        class="family-panel__item"
+        [class.active]="isModuleActive(module.route)"
+        [routerLink]="module.route"
+        (click)="onPanelNavigate()"
+      >
+        <span class="family-panel__item-icon">
+          <fa-icon [icon]="['fas', module.icon]"></fa-icon>
+        </span>
+        <span class="family-panel__item-copy">
+          <span class="family-panel__item-title">{{ module.label }}</span>
+          <span class="family-panel__item-summary">{{ module.summary }}</span>
+        </span>
+      </a>
+    </nav>
+
+    <div class="family-panel__footer">
+      <a routerLink="/modules" (click)="onPanelNavigate()">Tous les modules</a>
+    </div>
+  </aside>
+</aside>
+
+<button
+  *ngIf="activityRunningCount() > 0"
+  type="button"
+  class="activity-running-chip"
+  (click)="openRunningActivityOverlay()"
+  title="Voir les activités en cours"
+>
+  <span class="activity-running-chip__spinner">
+    <fa-icon [icon]="['fas', 'spinner']"></fa-icon>
+  </span>
+  <span class="activity-running-chip__label">
+    {{ activityRunningCount() > 1 ? (activityRunningCount() + ' tâches en cours') : '1 tâche en cours' }}
+  </span>
+</button>
+
+<div class="activity-toast-stack" *ngIf="activityToasts.length > 0">
+  <div
+    class="activity-toast"
+    *ngFor="let toast of activityToasts"
+    [class.activity-toast--error]="toast.status === 'error'"
+    [class.activity-toast--leaving]="toast.leaving"
+  >
+    <span class="activity-toast__icon">
+      <fa-icon [icon]="['fas', toast.status === 'success' ? 'check' : 'triangle-exclamation']"></fa-icon>
+    </span>
+    <span class="activity-toast__content">
+      <strong>{{ toast.title }}</strong>
+      <span>{{ toast.detail }}</span>
+    </span>
+    <button type="button" class="activity-toast__close" (click)="dismissToast(toast.id)">
+      <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+    </button>
+  </div>
+</div>
+
+<!-- Mobile overlay -->
+<div
+  class="sidebar-mobile-overlay"
+  [class.open]="mobileOpen"
+  (click)="mobileClose.emit()"
+  aria-hidden="true"
+></div>
+
+<!-- Mobile drawer -->
+<aside
+  class="app-sidebar app-sidebar--mobile"
+  [class.open]="mobileOpen"
+>
+  <div class="sidebar-logo">
+    <a class="logo-link" routerLink="/dashboard" (click)="onPanelNavigate(); mobileClose.emit()">
+      <div class="logo-icon">
+        <fa-icon [icon]="['fas', 'bolt']"></fa-icon>
+      </div>
+      <div class="logo-text">
+        <span class="logo-name">Locallm</span>
+        <span class="logo-tag">Accélerez vos tâches</span>
+      </div>
+    </a>
+    <button class="sidebar-close-btn" type="button" (click)="mobileClose.emit()" aria-label="Fermer">
+      <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+    </button>
+  </div>
+
+  <nav class="sidebar-nav" aria-label="Navigation mobile">
+    <a
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive('/dashboard')"
+      routerLink="/dashboard"
+      (click)="onPanelNavigate(); mobileClose.emit()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', 'chart-line']"></fa-icon></span>
+      <span class="nav-label">Dashboard</span>
+    </a>
+
+    <a
+      *ngFor="let item of topLevelNavItems.slice(1)"
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive(item.route)"
+      [routerLink]="item.route"
+      (click)="onPanelNavigate(); mobileClose.emit()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', item.icon]"></fa-icon></span>
+      <span class="nav-label">{{ item.label }}</span>
+    </a>
+
+    <ng-container *ngFor="let family of navFamilies">
+      <button
+        type="button"
+        class="nav-item"
+        [class.active]="isFamilyActive(family)"
+        [class.open]="activeFamily?.id === family.id"
+        (click)="toggleFamilyPanel(family.id)"
+      >
+        <span class="nav-icon"><fa-icon [icon]="['fas', family.icon]"></fa-icon></span>
+        <span class="nav-label">{{ family.label }}</span>
+        <span class="nav-badge" *ngIf="familyBadge(family) as badge">{{ badge }}</span>
+        <span class="nav-chevron"><fa-icon [icon]="['fas', 'chevron-right']"></fa-icon></span>
+      </button>
+      <div
+        class="mobile-family-sublist"
+        *ngIf="mobileOpen && activeFamily?.id === family.id"
+      >
+        <a
+          class="mobile-family-subitem"
+          *ngFor="let module of family.modules"
+          [routerLink]="module.route"
+          (click)="onPanelNavigate(); mobileClose.emit()"
+        >
+          <span class="mobile-family-subitem__icon">
+            <fa-icon [icon]="['fas', module.icon]"></fa-icon>
+          </span>
+          <span class="mobile-family-subitem__copy">
+            <span class="mobile-family-subitem__title">{{ module.label }}</span>
+            <span class="mobile-family-subitem__summary">{{ module.summary }}</span>
+          </span>
+        </a>
+        <a
+          class="mobile-family-subitem mobile-family-subitem--all"
+          [routerLink]="familyModulesRoute(family)"
+          (click)="onPanelNavigate(); mobileClose.emit()"
+        >
+          <span class="mobile-family-subitem__icon">
+            <fa-icon [icon]="['fas', 'layer-group']"></fa-icon>
+          </span>
+          <span class="mobile-family-subitem__copy">
+            <span class="mobile-family-subitem__title">Voir tout</span>
+            <span class="mobile-family-subitem__summary">{{ family.label }}</span>
+          </span>
+        </a>
+      </div>
+    </ng-container>
+
+    <a
+      class="nav-item"
+      [class.active]="isTopLevelRouteActive('/modules')"
+      routerLink="/modules"
+      (click)="onPanelNavigate(); mobileClose.emit()"
+    >
+      <span class="nav-icon"><fa-icon [icon]="['fas', 'layer-group']"></fa-icon></span>
+      <span class="nav-label">Modules</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="sidebar-activity">
+      <button
+        class="nav-item"
+        type="button"
+        (click)="toggleActivityPanel()"
+      >
+        <span class="nav-icon"><fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon></span>
+        <span class="nav-label">Activité récente</span>
+        <span class="nav-badge" *ngIf="activityRunningCount() > 0">{{ activityRunningCount() > 99 ? '99+' : activityRunningCount() }}</span>
+      </button>
+      <div class="activity-quick-list" *ngIf="quickActivities().length > 0">
+        <button
+          type="button"
+          class="activity-quick-item"
+          *ngFor="let activity of quickActivities()"
+          (click)="openActivity(activity); mobileClose.emit()"
+          [attr.title]="activity.title"
+        >
+          <span class="activity-quick-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+          <span class="activity-quick-item__icon">
+            <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+          </span>
+          <span class="activity-quick-item__copy">
+            <span class="activity-quick-item__title">{{ activity.title }}</span>
+            <span class="activity-quick-item__meta">{{ activityModuleLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+          </span>
+        </button>
+      </div>
+      <div class="activity-panel activity-panel--mobile" *ngIf="showActivityPanel">
+        <div class="activity-panel__header">
+          <div class="activity-panel__title">
+            <strong>Activité récente</strong>
+            <span>{{ activityRunningCount() }} en cours</span>
+          </div>
+          <button type="button" class="activity-panel__clear" (click)="clearCompletedActivities()">Nettoyer</button>
+        </div>
+        <div class="activity-panel__list" *ngIf="activities.length > 0; else noMobileActivity">
+          <div class="activity-panel__group" *ngIf="runningActivities().length > 0">
+            <span class="activity-panel__group-title">En cours</span>
+          </div>
+          <button
+            type="button"
+            class="activity-item"
+            *ngFor="let activity of runningActivities()"
+            (click)="openActivity(activity); mobileClose.emit()"
+          >
+            <span class="activity-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+            <span class="activity-item__module-icon">
+              <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+            </span>
+            <span class="activity-item__content">
+              <span class="activity-item__title">{{ activity.title }}</span>
+              <span class="activity-item__detail" *ngIf="activity.detail">{{ activity.detail }}</span>
+              <span class="activity-item__meta">{{ activityModuleLabel(activity) }} · {{ activityStatusLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+            </span>
+            <span class="activity-item__dismiss" (click)="dismissActivity($event, activity)">
+              <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            </span>
+          </button>
+          <div class="activity-panel__group" *ngIf="completedActivities().length > 0">
+            <span class="activity-panel__group-title">Récentes</span>
+          </div>
+          <button
+            type="button"
+            class="activity-item"
+            *ngFor="let activity of completedActivities()"
+            (click)="openActivity(activity); mobileClose.emit()"
+          >
+            <span class="activity-item__dot" [ngClass]="activityStatusClass(activity)"></span>
+            <span class="activity-item__module-icon">
+              <fa-icon [icon]="['fas', activityIcon(activity)]"></fa-icon>
+            </span>
+            <span class="activity-item__content">
+              <span class="activity-item__title">{{ activity.title }}</span>
+              <span class="activity-item__detail" *ngIf="activity.detail">{{ activity.detail }}</span>
+              <span class="activity-item__meta">{{ activityModuleLabel(activity) }} · {{ activityStatusLabel(activity) }} · {{ formatActivityRelative(activity.updatedAt) }}</span>
+            </span>
+            <span class="activity-item__dismiss" (click)="dismissActivity($event, activity)">
+              <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+            </span>
+          </button>
+        </div>
+        <ng-template #noMobileActivity>
+          <div class="activity-panel__empty">Aucune activité récente pour le moment.</div>
+        </ng-template>
+      </div>
+    </div>
+
+    <div class="sidebar-user" *ngIf="currentUser">
+      <button class="user-button" type="button" (click)="toggleUserMenu()">
+        <div class="user-avatar">{{ getInitials() }}</div>
+        <span class="user-name">{{ currentUser.username }}</span>
+        <fa-icon [icon]="['fas', showUserMenu ? 'chevron-down' : 'chevron-up']" class="user-chevron"></fa-icon>
+      </button>
+
+      <div class="user-dropdown" *ngIf="showUserMenu">
+        <div class="dropdown-header">
+          <div class="dropdown-avatar">{{ getInitials() }}</div>
+          <div class="dropdown-user-info">
+            <span class="dropdown-username">{{ currentUser.username }}</span>
+            <span class="dropdown-role">{{ currentUser.is_admin ? 'Administrator' : 'User' }}</span>
+          </div>
+        </div>
+        <div class="dropdown-divider"></div>
+        <a class="dropdown-item" routerLink="/dashboard" (click)="closeUserMenu(); mobileClose.emit()">
+          <fa-icon [icon]="['fas', 'chart-line']"></fa-icon>
+          <span>Dashboard</span>
+        </a>
+        <button class="dropdown-item" type="button" (click)="onSettingsClick(); mobileClose.emit()">
+          <fa-icon [icon]="['fas', 'sliders']"></fa-icon>
+          <span>Paramètres</span>
+        </button>
+        <a class="dropdown-item dropdown-item--admin" routerLink="/admin" (click)="closeUserMenu(); mobileClose.emit()" *ngIf="currentUser?.is_admin">
+          <fa-icon [icon]="['fas', 'shield-halved']"></fa-icon>
+          <span>Admin panel</span>
+        </a>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item logout" type="button" (click)="logout(); mobileClose.emit()">
+          <fa-icon [icon]="['fas', 'right-from-bracket']"></fa-icon>
+          <span>Déconnexion</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</aside>

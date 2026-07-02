@@ -1,0 +1,37 @@
+<div class="module-hub page-offset">
+  <div class="hub-content">
+    <div class="page-header">
+      <div class="page-title">
+        <h1>Catalogue</h1>
+      </div>
+    </div>
+
+    <main class="hub-list">
+      <section class="family-section" *ngFor="let pkg of visiblePackages()">
+        <header class="family-header">
+          <div>
+            <span class="family-kicker">{{ pkg.family === 'task' ? 'Task family' : 'Platform family' }}</span>
+            <h2>{{ pkg.label }}</h2>
+            <p>{{ pkg.summary }}</p>
+          </div>
+        </header>
+
+        <div class="module-list module-list--wide">
+          <a
+            *ngFor="let module of modulesForPackage(pkg)"
+            class="module-card"
+            [routerLink]="module.frontend.route"
+            [style.--module-accent]="module.frontend.accent"
+          >
+            <span class="module-icon">
+              <fa-icon [icon]="['fas', module.frontend.sidebar.icon]"></fa-icon>
+            </span>
+            <span class="module-label">{{ module.frontend.sidebar.label }}</span>
+            <p class="module-summary">{{ module.frontend.summary }}</p>
+            <span class="module-state" *ngIf="module.needs_setup">Setup requis</span>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>

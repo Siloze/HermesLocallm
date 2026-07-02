@@ -1,0 +1,98 @@
+<div class="scheduler-backdrop" *ngIf="historyDrawerOpen || upcomingDrawerOpen" (click)="close.emit()"></div>
+
+<aside class="scheduler-drawer scheduler-drawer--left" [class.scheduler-drawer--open]="historyDrawerOpen">
+  <div class="scheduler-drawer__header">
+    <div>
+      <p class="scheduler-kicker">Historique</p>
+      <h2>Exécutions récentes</h2>
+    </div>
+    <button type="button" class="scheduler-drawer__close" (click)="close.emit()" title="Fermer">
+      <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+    </button>
+  </div>
+
+  <div class="scheduler-drawer__body">
+    <div class="scheduler-drawer__loading" *ngIf="isLoadingHistory">
+      <fa-icon [icon]="['fas', 'circle-notch']" [animation]="'spin'"></fa-icon>
+      <span>Chargement…</span>
+    </div>
+
+    <ng-container *ngIf="!isLoadingHistory && recentRuns.length > 0; else noRecentRuns">
+      <button
+        type="button"
+        class="scheduler-run-row"
+        *ngFor="let run of recentRuns"
+        [class.scheduler-run-row--active]="selectedTaskId === run.task_id"
+        [ngClass]="safeRunStatusClass(run.status)"
+        (click)="historyRunSelected.emit(run)"
+      >
+        <span class="scheduler-run-row__title">{{ safeTaskName(run) }}</span>
+        <span class="scheduler-run-row__meta">
+          {{ safeRunStatusLabel(run.status) }} · {{ safeRunLabel(run) }}
+        </span>
+      </button>
+    </ng-container>
+
+    <ng-template #noRecentRuns>
+      <div class="scheduler-empty">
+        <fa-icon [icon]="['fas', 'clock-rotate-left']"></fa-icon>
+        <p>Aucune exécution récente.</p>
+      </div>
+    </ng-template>
+  </div>
+</aside>
+
+<aside class="scheduler-drawer scheduler-drawer--right" [class.scheduler-drawer--open]="upcomingDrawerOpen">
+  <div class="scheduler-drawer__header">
+    <div>
+      <p class="scheduler-kicker">Exécutions</p>
+      <h2>En cours et à venir</h2>
+    </div>
+    <button type="button" class="scheduler-drawer__close" (click)="close.emit()" title="Fermer">
+      <fa-icon [icon]="['fas', 'xmark']"></fa-icon>
+    </button>
+  </div>
+
+  <div class="scheduler-drawer__body">
+    <div class="scheduler-stack" *ngIf="runningTaskEntries.length > 0">
+      <p class="scheduler-stack__title">En cours</p>
+      <button
+        type="button"
+        class="scheduler-run-row scheduler-run-row--live"
+        *ngFor="let entry of runningTaskEntries"
+        [class.scheduler-run-row--active]="selectedTaskId === entry.task.id"
+        (click)="runningTaskSelected.emit(entry)"
+      >
+        <span class="scheduler-run-row__title">{{ entry.task.name }}</span>
+        <span class="scheduler-run-row__meta">
+          {{ getScheduleDescription(entry.task) }} · {{ safeRunLabel(entry.run) }}
+        </span>
+      </button>
+    </div>
+
+    <div class="scheduler-stack">
+      <p class="scheduler-stack__title">À venir</p>
+      <ng-container *ngIf="upcomingTaskEntries.length > 0; else noUpcomingRuns">
+        <button
+          type="button"
+          class="scheduler-run-row"
+          *ngFor="let entry of upcomingTaskEntries"
+          [class.scheduler-run-row--active]="selectedTaskId === entry.task.id"
+          (click)="upcomingTaskSelected.emit(entry)"
+        >
+          <span class="scheduler-run-row__title">{{ entry.task.name }}</span>
+          <span class="scheduler-run-row__meta">
+            {{ getScheduleDescription(entry.task) }}{{ entry.task.schedule_type !== 'once' ? ' · ' + formatNextRun(entry.task.next_run) : '' }}
+          </span>
+        </button>
+      </ng-container>
+
+      <ng-template #noUpcomingRuns>
+        <div class="scheduler-empty">
+          <fa-icon [icon]="['fas', 'calendar-days']"></fa-icon>
+          <p>Aucune tâche planifiée à venir.</p>
+        </div>
+      </ng-template>
+    </div>
+  </div>
+</aside>
